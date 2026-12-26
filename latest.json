@@ -1,0 +1,10 @@
+{
+    "versionName":  "1.2.1",
+    "versionCode":  12201,
+    "apkUrl":  "https://github.com/patelkevin/Ember/releases/download/v1.2.1/ember-1.2.1-arm64-v8a.apk",
+    "sha256":  "2fd5bb3824998e70d6e69707c1ada729e29dc1a52429dcdb7cad5eb9d4ae3204",
+    "size":  24427726,
+    "minVersionCode":  10000,
+    "releaseNotes":  "Ember 1.2.1: Rebranded from Sable to Ember with hardened security, improved playback and download reliability, safer startup recovery, faster local library scanning, and full compatibility with existing Sable backups.",
+    "publishedAt":  "2026-12-26T10:44:57Z"
+}

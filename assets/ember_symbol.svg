@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <defs>
+    <clipPath id="outer">
+      <rect x="12" y="8" width="76" height="84" rx="16" ry="16" />
+    </clipPath>
+    <clipPath id="topHalf">
+      <rect x="0" y="0" width="100" height="50" />
+    </clipPath>
+    <mask id="topCut">
+      <rect x="0" y="0" width="100" height="100" fill="white" />
+      <!-- Strictly parallel diagonal capsule: theta=29°, r=10.4, lower edge passes through (50,50) -->
+      <g transform="translate(34.05 29.27) rotate(29)">
+        <rect x="-10.4" y="-10.4" width="100.4" height="20.8" rx="10.4" ry="10.4" fill="black" />
+      </g>
+    </mask>
+  </defs>
+  <g clip-path="url(#outer)">
+    <!-- Top half (#AAC7FF) -->
+    <g clip-path="url(#topHalf)">
+      <rect x="12" y="8" width="76" height="84" rx="16" ry="16" fill="#AAC7FF" mask="url(#topCut)" />
+      <!-- Upper-right muted plum wedge (#DDBCE0), bottom edge flush with upper cutout edge -->
+      <polygon points="88,35.63 88,48.63 76.5,42.26" fill="#DDBCE0" />
+    </g>
+    <!-- Bottom half (180° rotation of top half, pure #AAC7FF) -->
+    <g transform="rotate(180 50 50)" clip-path="url(#topHalf)">
+      <rect x="12" y="8" width="76" height="84" rx="16" ry="16" fill="#AAC7FF" mask="url(#topCut)" />
+    </g>
+  </g>
+</svg>

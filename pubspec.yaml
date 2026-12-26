@@ -1,0 +1,90 @@
+name: ember
+description: ember — a modern, minimal YouTube audio player.
+publish_to: 'none'
+# version: <semver>+<versionCode>. The semver MUST equal the release tag
+# (v2.0.0 → 2.0.0) or the in-app updater misfires. versionCode = major*10000 +
+# minor*100 + patch, so it always increases with the semver — see "Releasing"
+# in CLAUDE.md.
+version: 1.2.1+10201
+
+environment:
+  sdk: ">=3.1.5 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management & DI
+  get: ^4.7.1
+
+  # Audio playback
+  just_audio: ^0.9.46
+  audio_service: ^0.18.17
+
+  # YouTube stream extraction. Upstream (BSD-3-Clause) rather than the old
+  # anandnet fork, which stopped working in 2026 — see the resolver notes in
+  # services/stream_service.dart. Used as the FALLBACK path only; the primary
+  # resolver talks to youtubei directly.
+  youtube_explode_dart: ^3.1.0
+
+  # Local caching
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+
+  # Networking
+  http: ^1.2.1
+  path_provider: ^2.1.1
+  # App version for the anonymous heartbeat (already in the lockfile
+  # transitively; promoted so it can be imported directly).
+  package_info_plus: ^9.0.1
+
+  # UI
+  google_fonts: ^6.1.0
+  cached_network_image: ^3.3.1
+  palette_generator: ^0.3.3   # dynamic accent color from album art
+  share_plus: ^10.1.4         # native share sheet
+  scrollable_positioned_list: ^0.3.8  # index-based auto-centering for synced lyrics
+  webview_flutter: ^4.14.1
+  flutter_secure_storage: ^10.3.4
+  crypto: ^3.0.8
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_test:
+    sdk: flutter
+
+  flutter_launcher_icons: ^0.14.0
+  flutter_native_splash: ^2.4.4
+
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/app_icon.png"
+  adaptive_icon_background: "#131418"
+  adaptive_icon_foreground: "assets/app_icon_foreground.png"
+  adaptive_icon_monochrome: "assets/app_icon_monochrome.png"
+  min_sdk_android: 21
+
+# Clean Ember musical-note symbol on #0C0D11 deep dark splash.
+# Android 12+ masks the animated icon to a circle inside ~66% of the frame,
+# so assets/splash_logo.png is padded inside that safe zone. We're always a
+# dark app, so light/dark are identical.
+flutter_native_splash:
+  color: "#0C0D11"
+  image: assets/splash_logo.png
+  color_dark: "#0C0D11"
+  image_dark: assets/splash_logo.png
+  android_12:
+    color: "#0C0D11"
+    image: assets/splash_logo.png
+    icon_background_color: "#0C0D11"
+    color_dark: "#0C0D11"
+    image_dark: assets/splash_logo.png
+    icon_background_color_dark: "#0C0D11"
+  android: true
+  ios: false
+  web: false
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/app_icon.png
