@@ -20,6 +20,7 @@ import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/player_controller.dart';
@@ -161,7 +162,7 @@ class _Bar extends StatefulWidget {
   State<_Bar> createState() => _BarState();
 }
 
-class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
+class _BarState extends State<_Bar> with TickerProviderStateMixin {
   // Live horizontal offset while the user swipes the bar right to dismiss it.
   // A ValueNotifier (not setState) so each drag frame only repaints the
   // Transform/Opacity layer — the glass bar underneath is built once and reused
@@ -169,9 +170,34 @@ class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
   final ValueNotifier<double> _dragX = ValueNotifier(0);
   late final AnimationController _slide = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 260));
+  late final AnimationController _spin = AnimationController(
+      vsync: this, duration: const Duration(seconds: 12));
+  Worker? _playWorker;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSpin(widget.pc.buttonState.value == PlayButtonState.playing);
+    _playWorker = ever<PlayButtonState>(widget.pc.buttonState, (state) {
+      if (!mounted) return;
+      _syncSpin(state == PlayButtonState.playing);
+    });
+  }
+
+  void _syncSpin(bool playing) {
+    final reduced =
+        mounted && MediaQuery.maybeDisableAnimationsOf(context) == true;
+    if (playing && !reduced) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else {
+      if (_spin.isAnimating) _spin.stop();
+    }
+  }
 
   @override
   void dispose() {
+    _playWorker?.dispose();
+    _spin.dispose();
     _slide.dispose();
     _dragX.dispose();
     super.dispose();
@@ -264,7 +290,10 @@ class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
                           createRectTween: (begin, end) =>
                               RectTween(begin: begin, end: end),
                           child: ClipPath(
-                            clipper: const _MiniCookieClipper(lobes: 9),
+                            clipper: _MiniCookieClipper(
+                              lobes: 9,
+                              rotation: _spin,
+                            ),
                             child: AnimatedSwitcher(
                               duration: AppMotion.brisk,
                               switchInCurve: AppMotion.standardCurve,
@@ -382,12 +411,9 @@ class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
                               builder: () {
                                 final state = pc.buttonState.value;
                                 if (state == PlayButtonState.loading) {
-                                  return SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: cs.onSecondary),
+                                  return EmberLoadingIndicator(
+                                    size: 20,
+                                    color: cs.onSecondary,
                                   );
                                 }
                                 return Icon(
@@ -460,7 +486,10 @@ class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
 /// Obx-wrapped tap target for the mini-player transport buttons.
 class _MiniCookieClipper extends CustomClipper<Path> {
   final int lobes;
-  const _MiniCookieClipper({required this.lobes});
+  final Animation<double> rotation;
+
+  _MiniCookieClipper({required this.lobes, required this.rotation})
+      : super(reclip: rotation);
 
   @override
   Path getClip(Size size) {
@@ -469,10 +498,12 @@ class _MiniCookieClipper extends CustomClipper<Path> {
     final cy = size.height / 2;
     final outer = math.min(cx, cy);
     final inner = outer * 0.90;
+    final phase = rotation.value * 2 * math.pi;
     const steps = 72;
     for (var i = 0; i <= steps; i++) {
       final t = (i / steps) * 2 * math.pi;
-      final r = inner + (outer - inner) * (0.5 + 0.5 * math.cos(lobes * t));
+      final r = inner +
+          (outer - inner) * (0.5 + 0.5 * math.cos(lobes * (t - phase)));
       final x = cx + r * math.cos(t);
       final y = cy + r * math.sin(t);
       if (i == 0) {
@@ -486,7 +517,8 @@ class _MiniCookieClipper extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(_MiniCookieClipper oldClipper) => oldClipper.lobes != lobes;
+  bool shouldReclip(_MiniCookieClipper oldClipper) =>
+      oldClipper.lobes != lobes || oldClipper.rotation != rotation;
 }
 
 class _MiniButton extends StatelessWidget {

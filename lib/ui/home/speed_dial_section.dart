@@ -151,6 +151,24 @@ class _SpeedDialSectionState extends State<SpeedDialSection> {
                   ),
                 ),
                 Material(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _shuffleAll,
+                    child: SizedBox(
+                      width: 44,
+                      height: 32,
+                      child: Icon(
+                        Icons.shuffle_rounded,
+                        size: 19,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Material(
                   color: cs.secondary,
                   borderRadius: BorderRadius.circular(16),
                   clipBehavior: Clip.antiAlias,
@@ -180,71 +198,45 @@ class _SpeedDialSectionState extends State<SpeedDialSection> {
           ),
           const SizedBox(height: 12),
 
-          // ── Swipeable 3x3 grid + floating Shuffle button ──────────────
+          // ── Swipeable 3x3 grid ────────────────────────────────────────
           SizedBox(
             height: gridH,
-            child: Stack(
-              children: [
-                PageView.builder(
-                  controller: _pager,
-                  itemCount: pageCount,
-                  onPageChanged: (p) => setState(() => _page = p),
-                  itemBuilder: (_, pageIdx) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.screenMargin,
-                      ),
-                      child: GridView.builder(
-                        padding: EdgeInsets.zero,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: spacing,
-                          crossAxisSpacing: spacing,
-                          childAspectRatio: 1,
-                        ),
-                        itemCount: 9,
-                        itemBuilder: (_, cellIdx) {
-                          final dataIdx = pageIdx * 9 + cellIdx;
-                          if (dataIdx >= entries.length) {
-                            return const SizedBox.shrink();
-                          }
-                          final e = entries[dataIdx];
-                          return _SpeedDialTile(
-                            entry: e,
-                            onTap: () => _playEntry(e),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
-                // Right-edge floating shuffle squircle matching mockup.
-                Positioned(
-                  right: AppSpacing.screenMargin - 4,
-                  top: gridH / 2 - 26,
-                  child: Material(
-                    color: cs.secondaryContainer,
-                    borderRadius: BorderRadius.circular(16),
-                    elevation: 4,
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: _shuffleAll,
-                      child: SizedBox(
-                        width: 54,
-                        height: 54,
-                        child: Icon(
-                          Icons.shuffle_rounded,
-                          size: 24,
-                          color: cs.onSecondaryContainer,
-                        ),
-                      ),
-                    ),
+            child: PageView.builder(
+              controller: _pager,
+              physics: const BouncingScrollPhysics(),
+              itemCount: pageCount,
+              onPageChanged: (p) => setState(() => _page = p),
+              itemBuilder: (_, pageIdx) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screenMargin,
                   ),
-                ),
-              ],
+                  child: GridView.builder(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: spacing,
+                      crossAxisSpacing: spacing,
+                      childAspectRatio: 1,
+                    ),
+                    itemCount: 9,
+                    itemBuilder: (_, cellIdx) {
+                      final dataIdx = pageIdx * 9 + cellIdx;
+                      if (dataIdx >= entries.length) {
+                        return const SizedBox.shrink();
+                      }
+                      final e = entries[dataIdx];
+                      return _SpeedDialTile(
+                        entry: e,
+                        onTap: () => _playEntry(e),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
           ),
 

@@ -5,7 +5,7 @@ publish_to: 'none'
 # (v2.0.0 → 2.0.0) or the in-app updater misfires. versionCode = major*10000 +
 # minor*100 + patch, so it always increases with the semver — see "Releasing"
 # in CLAUDE.md.
-version: 1.2.1+10201
+version: 1.2.2+10202
 
 environment:
   sdk: ">=3.1.5 <4.0.0"
@@ -88,3 +88,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/app_icon.png
+    - assets/app_icon_foreground.png

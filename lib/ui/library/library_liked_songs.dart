@@ -126,9 +126,7 @@ class _LikedSongsScreenState extends State<LikedSongsScreen> {
       backgroundColor: cs.surface,
       body: ScreenWithMiniPlayer(
         reserveSpace: true,
-        child: RefreshIndicator(
-          color: cs.primary,
-          backgroundColor: cs.surfaceContainerHigh,
+        child: EmberRefreshIndicator(
           onRefresh: signedIn ? _loadYtLiked : () async {},
           child: CustomScrollView(
             slivers: [
@@ -152,7 +150,8 @@ class _LikedSongsScreenState extends State<LikedSongsScreen> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(
-                    child: CircularProgressIndicator(color: cs.primary),
+                    child: EmberLoadingIndicator(
+                        size: 48, contained: true, color: cs.primary),
                   ),
                 )
               else if (liked.isEmpty)

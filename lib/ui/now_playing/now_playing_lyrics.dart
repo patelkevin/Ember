@@ -67,33 +67,6 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
     super.dispose();
   }
 
-  void _shareCurrentLine(BuildContext context) {
-    final song = pc.currentSong.value;
-    if (song == null) return;
-    final artist = YtMusicService.cleanArtistLabel(song.artist ?? '');
-    String line = '';
-    if (lyrics.hasSynced.value && lyrics.parsedLyrics.isNotEmpty) {
-      final idx = lyrics.activeIndex.value;
-      if (idx >= 0 && idx < lyrics.parsedLyrics.length) {
-        line = lyrics.parsedLyrics[idx].text.trim();
-      } else {
-        line = lyrics.parsedLyrics.first.text.trim();
-      }
-    } else if (lyrics.plainLyrics.value.isNotEmpty) {
-      line = lyrics.plainLyrics.value
-          .split('\n')
-          .map((l) => l.trim())
-          .firstWhere((l) => l.isNotEmpty, orElse: () => '');
-    }
-    if (line.isEmpty) return;
-    AppHaptics.light();
-    ShareHelper.shareLyricLine(
-      line: line,
-      title: prettyTitle(song.title),
-      artist: prettyTitle(artist),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
@@ -102,9 +75,6 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
       final theme = Theme.of(context);
       final cs = theme.colorScheme;
       final viewPad = MediaQuery.viewPaddingOf(context);
-      final glow = Get.isRegistered<DynamicColorController>()
-          ? Get.find<DynamicColorController>().accent.value
-          : cs.primary;
 
       return Positioned.fill(
         child: IgnorePointer(
@@ -135,49 +105,16 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
                     key: const ValueKey('lyrics-open'),
                     child: Material(
                       color: cs.surface,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Atmospheric top glow echoing the playing track.
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color.alphaBlend(
-                                    glow.withValues(alpha: 0.24),
-                                    cs.surfaceContainerHigh,
-                                  ),
-                                  Color.alphaBlend(
-                                    glow.withValues(alpha: 0.07),
-                                    cs.surface,
-                                  ),
-                                  cs.surface,
-                                ],
-                                stops: const [0.0, 0.28, 0.72],
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: viewPad.top + 8,
-                              bottom: viewPad.bottom + 12,
-                            ),
-                            child: Column(
-                              children: [
-                                // ── Top header: Collapse | Song pill | More ─
-                                _LyricsHeader(
-                                  pc: pc,
-                                  onClose: lyrics.closeLyrics,
-                                  onMore: () =>
-                                      _TopBar()._showMoreSheet(context),
-                                ),
-                                const SizedBox(height: 8),
-
-                                // ── Lyrics canvas with soft top/bottom fade ─
-                                Expanded(
-                                  child: ShaderMask(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: viewPad.top + 8,
+                          bottom: viewPad.bottom + 14,
+                        ),
+                        child: Column(
+                          children: [
+                            // ── Full-bleed centered lyrics with fade ─────
+                            Expanded(
+                              child: ShaderMask(
                                     blendMode: BlendMode.dstIn,
                                     shaderCallback: (rect) =>
                                         const LinearGradient(
@@ -252,17 +189,17 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
                                   ),
                                 ),
 
-                                // ── Action chips + wavy seek + transport ───
+                                // ── Compact track bar + seek + controls ────
                                 Padding(
                                   padding:
-                                      const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                                      const EdgeInsets.fromLTRB(24, 10, 24, 0),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      _buildActionChips(context, theme, cs),
-                                      const SizedBox(height: 12),
+                                      _buildCompactTrackBar(context, theme, cs),
+                                      const SizedBox(height: 16),
                                       _SeekBar(pc: pc),
-                                      const SizedBox(height: 14),
+                                      const SizedBox(height: 20),
                                       _LyricsTransportRow(pc: pc),
                                     ],
                                   ),
@@ -270,59 +207,135 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
                               ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-          ),
-        ),
-      );
-    });
-  }
+                );
+      });
+    }
 
-  Widget _buildActionChips(
+  Widget _buildCompactTrackBar(
     BuildContext context,
     ThemeData theme,
     ColorScheme cs,
   ) {
     return Obx(() {
+      final song = pc.currentSong.value;
+      final thumb = sizedThumb(song?.artUri?.toString(), ThumbnailSize.tile);
+      final artist = prettyTitle(
+        YtMusicService.cleanArtistLabel(song?.artist ?? ''),
+      );
       final hasSynced = lyrics.hasSynced.value;
-      final isFocus = lyrics.focusMode.value;
-      final canShare = lyrics.isAvailable.value;
-      final offsetMs = lyrics.syncOffsetMs.value;
-      final offsetLabel = offsetMs == 0
-          ? 'Sync'
-          : '${offsetMs > 0 ? '+' : ''}${(offsetMs / 1000).toStringAsFixed(1)}s';
-
       return Row(
         children: [
-          _LyricsActionChip(
-            icon: Icons.ios_share_rounded,
-            label: 'Share line',
-            onTap: canShare ? () => _shareCurrentLine(context) : null,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: thumb.isNotEmpty
+                ? CachedNetworkImage(
+                    imageUrl: thumb,
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => Container(
+                      width: 48,
+                      height: 48,
+                      color: cs.surfaceContainerHigh,
+                      child: Icon(Icons.music_note_rounded,
+                          color: cs.onSurfaceVariant),
+                    ),
+                  )
+                : Container(
+                    width: 48,
+                    height: 48,
+                    color: cs.surfaceContainerHigh,
+                    child: Icon(Icons.music_note_rounded,
+                        color: cs.onSurfaceVariant),
+                  ),
           ),
-          if (hasSynced) ...[
-            const SizedBox(width: 8),
-            _LyricsActionChip(
-              icon: Icons.tune_rounded,
-              label: offsetLabel,
-              highlighted: offsetMs != 0,
-              onTap: () => _showSyncSheet(context),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  prettyTitle(song?.title ?? 'Nothing playing'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (artist.isNotEmpty)
+                  Text(
+                    artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
-          ],
-          const Spacer(),
-          if (hasSynced)
-            _LyricsActionChip(
-              icon: isFocus
-                  ? Icons.center_focus_strong_rounded
-                  : Icons.lyrics_outlined,
-              label: isFocus ? 'Focus' : 'Synced',
-              highlighted: true,
-              onTap: () {
-                AppHaptics.light();
-                lyrics.toggleFocusMode();
-              },
-            ),
+          ),
+          const SizedBox(width: 10),
+          // Connected Close/Expand + More pill buttons
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: cs.surfaceContainerHigh,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(18),
+                  right: Radius.circular(6),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: lyrics.closeLyrics,
+                  child: Tooltip(
+                    message: 'Close lyrics',
+                    child: SizedBox(
+                      width: 44,
+                      height: 42,
+                      child: Icon(
+                        Icons.close_fullscreen_rounded,
+                        size: 20,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Material(
+                color: cs.surfaceContainerHigh,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(6),
+                  right: Radius.circular(18),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => hasSynced
+                      ? _showSyncSheet(context)
+                      : _TopBar()._showMoreSheet(context),
+                  child: Tooltip(
+                    message: hasSynced ? 'Lyrics sync' : 'More options',
+                    child: SizedBox(
+                      width: 44,
+                      height: 42,
+                      child: Icon(
+                        Icons.more_horiz_rounded,
+                        size: 20,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       );
     });
@@ -423,65 +436,37 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
           final active = i == cur;
           final isPast = i < cur;
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               onTap: () {
                 AppHaptics.light();
                 pc.seek(lyrics.parsedLyrics[i].timestamp);
               },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 360),
-                curve: Curves.easeOutCubic,
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: active ? 12 : 9,
-                ),
-                decoration: BoxDecoration(
-                  // Soft translucent frosted highlight — blends seamlessly into
-                  // any artwork-tinted gradient instead of a harsh black block.
-                  color: active
-                      ? cs.onSurface.withValues(alpha: 0.08)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeOutCubic,
-                      width: active ? 3.5 : 0,
-                      height: active ? 22 : 0,
-                      margin: EdgeInsets.only(right: active ? 12 : 0),
-                      decoration: BoxDecoration(
-                        color: cs.primary,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: AnimatedOpacity(
+                  opacity: active ? 1.0 : (isPast ? 0.30 : 0.36),
+                  duration: const Duration(milliseconds: 340),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 340),
+                    curve: Curves.easeOutCubic,
+                    textAlign: TextAlign.center,
+                    style: (theme.textTheme.headlineSmall ?? const TextStyle())
+                        .copyWith(
+                      fontSize: active ? 27 : 23,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      height: 1.28,
+                      letterSpacing: -0.3,
+                      color: cs.onSurface,
                     ),
-                    Expanded(
-                      child: AnimatedOpacity(
-                        opacity: active ? 1.0 : (isPast ? 0.38 : 0.56),
-                        duration: const Duration(milliseconds: 360),
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 360),
-                          curve: Curves.easeOutCubic,
-                          style: (theme.textTheme.titleLarge ?? const TextStyle())
-                              .copyWith(
-                            fontSize: active ? 20.5 : 18.5,
-                            fontWeight:
-                                active ? FontWeight.w700 : FontWeight.w500,
-                            height: 1.32,
-                            letterSpacing: -0.2,
-                            color: cs.onSurface,
-                          ),
-                          child: Text(lyrics.parsedLyrics[i].text),
-                        ),
-                      ),
+                    child: Text(
+                      lyrics.parsedLyrics[i].text,
+                      textAlign: TextAlign.center,
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -581,143 +566,14 @@ class _LyricsOverlayState extends State<_LyricsOverlay> {
   }
 }
 
-class _LyricsHeader extends StatelessWidget {
-  final PlayerController pc;
-  final VoidCallback onClose;
-  final VoidCallback onMore;
-
-  const _LyricsHeader({
-    required this.pc,
-    required this.onClose,
-    required this.onMore,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          IconButton.filledTonal(
-            tooltip: 'Close lyrics',
-            style: IconButton.styleFrom(
-              minimumSize: const Size(44, 44),
-              backgroundColor: Colors.black.withValues(alpha: 0.72),
-              foregroundColor: Colors.white,
-              shape: const CircleBorder(),
-            ),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 24),
-            onPressed: onClose,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Obx(() {
-              final song = pc.currentSong.value;
-              final thumb =
-                  sizedThumb(song?.artUri?.toString(), ThumbnailSize.tile);
-              final artist = prettyTitle(
-                YtMusicService.cleanArtistLabel(song?.artist ?? ''),
-              );
-              return Container(
-                height: 44,
-                padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerLowest.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: cs.outlineVariant.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    ClipOval(
-                      child: thumb.isNotEmpty
-                          ? CachedNetworkImage(
-                              imageUrl: thumb,
-                              width: 34,
-                              height: 34,
-                              memCacheWidth: 100,
-                              memCacheHeight: 100,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => _artFallback(cs),
-                            )
-                          : _artFallback(cs),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            prettyTitle(song?.title ?? 'Nothing playing'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: cs.onSurface,
-                              fontWeight: FontWeight.w700,
-                              height: 1.15,
-                            ),
-                          ),
-                          if (artist.isNotEmpty)
-                            Text(
-                              artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: cs.onSurfaceVariant,
-                                height: 1.15,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ),
-          const SizedBox(width: 10),
-          IconButton.filledTonal(
-            tooltip: 'More options',
-            style: IconButton.styleFrom(
-              minimumSize: const Size(44, 44),
-              backgroundColor: Colors.black.withValues(alpha: 0.72),
-              foregroundColor: Colors.white,
-              shape: const CircleBorder(),
-            ),
-            icon: const Icon(Icons.more_vert_rounded, size: 22),
-            onPressed: onMore,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _artFallback(ColorScheme cs) => Container(
-        width: 34,
-        height: 34,
-        color: cs.surfaceContainerHigh,
-        child: Icon(
-          Icons.music_note_rounded,
-          size: 16,
-          color: cs.onSurfaceVariant,
-        ),
-      );
-}
-
 class _LyricsActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool highlighted;
   final VoidCallback? onTap;
 
   const _LyricsActionChip({
     required this.icon,
     required this.label,
-    this.highlighted = false,
     this.onTap,
   });
 
@@ -725,10 +581,8 @@ class _LyricsActionChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final bg = highlighted
-        ? cs.primaryContainer.withValues(alpha: 0.52)
-        : cs.surfaceContainerLow;
-    final fg = highlighted ? cs.primary : cs.onSurface;
+    final bg = cs.surfaceContainerLow;
+    final fg = cs.onSurface;
 
     return Material(
       color: bg,
@@ -764,103 +618,12 @@ class _LyricsTransportRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Obx(() {
-          final liked = pc.isCurrentSongLiked.value;
-          return IconButton(
-            isSelected: liked,
-            tooltip: liked ? 'Unlike song' : 'Like song',
-            style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: pc.toggleLike,
-            icon: Icon(
-              Icons.favorite_border_rounded,
-              size: 24,
-              color: cs.primary,
-            ),
-            selectedIcon: Icon(
-              Icons.favorite_rounded,
-              size: 24,
-              color: cs.primary,
-            ),
-          );
-        }),
-        IconButton.filledTonal(
-          tooltip: 'Previous track',
-          style: IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: cs.surfaceContainerLow,
-            foregroundColor: cs.onSurface,
-          ),
-          onPressed: pc.prev,
-          icon: const Icon(Icons.skip_previous_rounded, size: 26),
-        ),
-        Obx(() {
-          final state = pc.buttonState.value;
-          final playing = state == PlayButtonState.playing;
-          final loading = state == PlayButtonState.loading;
-          return Semantics(
-            button: true,
-            label: loading ? 'Loading' : (playing ? 'Pause' : 'Play'),
-            child: Material(
-              color: loading ? cs.primary.withValues(alpha: 0.72) : cs.primary,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: loading
-                    ? null
-                    : () {
-                        AppHaptics.medium();
-                        playing ? pc.pause() : pc.play();
-                      },
-                child: SizedBox(
-                  width: 68,
-                  height: 68,
-                  child: Center(
-                    child: loading
-                        ? SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: cs.onPrimary,
-                            ),
-                          )
-                        : Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 34,
-                            color: cs.onPrimary,
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }),
-        IconButton.filledTonal(
-          tooltip: 'Next track',
-          style: IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: cs.surfaceContainerLow,
-            foregroundColor: cs.onSurface,
-          ),
-          onPressed: pc.next,
-          icon: const Icon(Icons.skip_next_rounded, size: 26),
-        ),
-        IconButton(
-          tooltip: 'Queue',
-          style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => showQueueSheet(context),
-          icon: Icon(
-            Icons.queue_music_rounded,
-            size: 24,
-            color: cs.onSurface.withValues(alpha: 0.85),
-          ),
-        ),
+        _Controls(pc: pc),
+        const SizedBox(height: 16),
+        _SecondaryBar(pc: pc),
       ],
     );
   }

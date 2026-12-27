@@ -4,6 +4,7 @@
 // cards with thin dividers, and bottom dock padding.
 
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:share_plus/share_plus.dart';
@@ -333,12 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: 'About Ember',
         subtitle: _version.isEmpty ? 'Version' : 'Version $_version',
         trailing: _checking
-            ? SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: cs.secondary),
-              )
+            ? EmberLoadingIndicator(size: 22, color: cs.secondary)
             : const _Chevron(),
         onTap: _checkForUpdates,
       ),

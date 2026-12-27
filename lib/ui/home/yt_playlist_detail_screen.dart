@@ -5,6 +5,7 @@
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/player_controller.dart';
@@ -196,7 +197,8 @@ class _YtPlaylistDetailScreenState extends State<YtPlaylistDetailScreen> {
           if (_loading)
             const SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(
+                  child: EmberLoadingIndicator(size: 48, contained: true)),
             )
           else if (_failed)
             SliverFillRemaining(

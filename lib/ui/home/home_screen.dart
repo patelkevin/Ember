@@ -12,6 +12,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -56,6 +57,16 @@ String greetingForTime(DateTime now) {
   return 'Good night';
 }
 
+const List<String> _homeMoods = [
+  'Energize',
+  'Relax',
+  'Feel good',
+  'Party',
+  'Romance',
+  'Focus',
+  'Workout',
+];
+
 class HomeController extends GetxController with WidgetsBindingObserver {
   /// Time-of-day greeting shown in the Home header, refreshed on resume.
   final greeting = greetingForTime(DateTime.now()).obs;
@@ -67,11 +78,91 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   final feedError = false.obs;
   String? _continuation;
   bool _hasMoreFeed = false;
+  int _emptyContinuationPages = 0;
   Worker? _authWorker;
 
   /// Curated / personalized mixes (local fallback).
   final mixes = <Mix>[].obs;
   final loadingMixes = false.obs;
+
+  /// In-place mood chip filter for Home (never redirects to Search).
+  final selectedMood = RxnString();
+  final moodLoading = false.obs;
+  final moodError = false.obs;
+  final moodSongs = <RecommendedTrack>[].obs;
+  final moodAlbums = <Album>[].obs;
+  final _moodCache =
+      <String, ({List<RecommendedTrack> songs, List<Album> albums})>{};
+
+  Future<void> selectMood(String mood) async {
+    if (selectedMood.value == mood) {
+      selectedMood.value = null;
+      moodError.value = false;
+      return;
+    }
+    selectedMood.value = mood;
+    moodError.value = false;
+
+    final cached = _moodCache[mood];
+    if (cached != null) {
+      moodSongs.assignAll(cached.songs);
+      moodAlbums.assignAll(cached.albums);
+      moodLoading.value = false;
+      return;
+    }
+
+    await _fetchMood(mood);
+  }
+
+  Future<void> _fetchMood(String mood) async {
+    moodLoading.value = true;
+    moodError.value = false;
+    try {
+      final results = await Future.wait([
+        YtMusicService.searchSongs('$mood music'),
+        YtMusicService.searchAlbums('$mood music'),
+      ]);
+      if (selectedMood.value != mood) return;
+      final songs = (results[0] as List<YtMusicSong>)
+          .take(20)
+          .map((s) => RecommendedTrack(
+                videoId: s.videoId,
+                title: s.title,
+                artist: s.artists.join(', '),
+                thumbnail: s.thumbnail,
+                duration: s.duration,
+              ))
+          .toList();
+      final albums = (results[1] as List<YtMusicAlbum>)
+          .take(12)
+          .map((a) => Album(
+                browseId: a.browseId,
+                title: a.title,
+                artist: a.artist,
+                year: a.year,
+                thumbnail: a.thumbnail,
+              ))
+          .toList();
+      _moodCache[mood] = (songs: songs, albums: albums);
+      moodSongs.assignAll(songs);
+      moodAlbums.assignAll(albums);
+      moodError.value = songs.isEmpty && albums.isEmpty;
+    } catch (_) {
+      if (selectedMood.value != mood) return;
+      moodError.value = true;
+    } finally {
+      if (selectedMood.value == mood) {
+        moodLoading.value = false;
+      }
+    }
+  }
+
+  Future<void> refreshActiveMood() async {
+    final mood = selectedMood.value;
+    if (mood == null) return;
+    _moodCache.remove(mood);
+    await _fetchMood(mood);
+  }
 
   @override
   void onInit() {
@@ -118,8 +209,16 @@ class HomeController extends GetxController with WidgetsBindingObserver {
     ytShelves.clear();
     _continuation = null;
     _hasMoreFeed = false;
+    _emptyContinuationPages = 0;
     feedError.value = false;
     loadHomeFeed(forceRefresh: true);
+  }
+
+  String _shelfKey(YtHomeShelf s) {
+    final firstId = s.kind == YtHomeShelfKind.songs
+        ? (s.songs.isNotEmpty ? s.songs.first.videoId : '')
+        : (s.cards.isNotEmpty ? s.cards.first.id : '');
+    return '${s.title}|$firstId';
   }
 
   Future<void> loadHomeFeed({bool forceRefresh = false}) async {
@@ -132,11 +231,16 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         ytShelves.assignAll(res.shelves);
         _continuation = res.continuation;
         _hasMoreFeed = res.continuation != null;
+        _emptyContinuationPages = 0;
         feedError.value = false;
         await HomeFeedCache.save(
           YtAuthService.instance.accountFingerprint,
           res,
         );
+        // Eagerly fetch the next page so Home feels deep immediately.
+        if (_hasMoreFeed) {
+          Future.microtask(loadMoreFeed);
+        }
       } else {
         feedError.value = true;
       }
@@ -156,20 +260,22 @@ class HomeController extends GetxController with WidgetsBindingObserver {
       final res = await YtMusicService.fetchHomeFeed(
         continuation: _continuation,
       );
-      if (res == null || res.shelves.isEmpty) {
-        _hasMoreFeed = false;
-        _continuation = null;
+      if (res == null) {
+        // Keep _hasMoreFeed true on transient null unless no token exists.
         return;
       }
-      final existingTitles = ytShelves.map((s) => s.title).toSet();
+      final existingKeys = ytShelves.map(_shelfKey).toSet();
       final added = res.shelves
-          .where((s) => !existingTitles.contains(s.title))
+          .where((s) => !existingKeys.contains(_shelfKey(s)))
           .toList();
       if (added.isNotEmpty) {
         ytShelves.addAll(added);
+        _emptyContinuationPages = 0;
+      } else {
+        _emptyContinuationPages++;
       }
       _continuation = res.continuation;
-      _hasMoreFeed = res.continuation != null && added.isNotEmpty;
+      _hasMoreFeed = res.continuation != null && _emptyContinuationPages < 2;
       await HomeFeedCache.save(
         YtAuthService.instance.accountFingerprint,
         YtHomeFeedResult(
@@ -178,8 +284,11 @@ class HomeController extends GetxController with WidgetsBindingObserver {
         ),
       );
     } catch (_) {
-      // Keep loaded shelves on continuation failure.
-      _hasMoreFeed = false;
+      // Stop only after repeated failures so transient drops can retry on scroll.
+      _emptyContinuationPages++;
+      if (_emptyContinuationPages >= 2) {
+        _hasMoreFeed = false;
+      }
     } finally {
       loadingMoreFeed.value = false;
     }
@@ -207,24 +316,14 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final home = Get.put(HomeController());
     final pc = Get.find<PlayerController>();
 
-    return RefreshIndicator(
-      color: cs.primary,
-      backgroundColor: cs.surfaceContainerHigh,
-      onRefresh: () => Future.wait([
-        home.loadHomeFeed(forceRefresh: true),
-        home.loadMixes(forceRefresh: true),
-      ]),
-      child: ValueListenableBuilder(
-        valueListenable: Hive.box('ListeningHistory').listenable(),
-        builder: (context, _, __) => ValueListenableBuilder(
-          valueListenable: Hive.box('LibraryBox').listenable(),
-          builder: (context, ___, ____) => _buildScroll(context, home, pc),
-        ),
+    return ValueListenableBuilder(
+      valueListenable: Hive.box('ListeningHistory').listenable(),
+      builder: (context, _, __) => ValueListenableBuilder(
+        valueListenable: Hive.box('LibraryBox').listenable(),
+        builder: (context, ___, ____) => _buildScroll(context, home, pc),
       ),
     );
   }
@@ -233,6 +332,7 @@ class HomeScreen extends StatelessWidget {
       BuildContext context, HomeController home, PlayerController pc) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final topPad = MediaQuery.paddingOf(context).top;
     final history = ListeningHistoryService.all();
     final liked = LibraryService.getLiked();
 
@@ -276,61 +376,225 @@ class HomeScreen extends StatelessWidget {
 
     final rediscoverTracks = rediscover(liked, history, DateTime.now());
 
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.axis == Axis.vertical &&
-            n.metrics.pixels >= n.metrics.maxScrollExtent - 400) {
-          home.loadMoreFeed();
-        }
-        return false;
-      },
-      child: CustomScrollView(
-        slivers: [
-        // ── Header: "ember" + round Settings button ─────────────────────
-        SliverAppBar(
-          pinned: true,
-          toolbarHeight: 72,
-          backgroundColor: cs.surfaceContainerLow,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          automaticallyImplyLeading: false,
-          titleSpacing: AppSpacing.screenMargin,
-          title: Text(
-            'Home',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: cs.onSurface,
-              letterSpacing: -0.5,
-            ),
-          ),
-          actions: const [
-            HeaderHistoryButton(),
-            SizedBox(width: 2),
-            Padding(
-              padding: EdgeInsets.only(right: AppSpacing.screenMargin - 4),
-              child: AccountAvatarButton(),
-            ),
-          ],
-        ),
+    return Stack(
+      children: [
+        EmberRefreshIndicator(
+          edgeOffset: topPad + 56,
+          onRefresh: () {
+            if (home.selectedMood.value != null) {
+              return home.refreshActiveMood();
+            }
+            return Future.wait([
+              home.loadHomeFeed(forceRefresh: true),
+              home.loadMixes(forceRefresh: true),
+            ]);
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (home.selectedMood.value == null &&
+                  n.metrics.axis == Axis.vertical &&
+                  n.metrics.pixels >= n.metrics.maxScrollExtent - 800) {
+                home.loadMoreFeed();
+              }
+              return false;
+            },
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                // ── Floating / snapping Ember header ────────────────────
+                SliverAppBar(
+                  floating: true,
+                  snap: true,
+                  pinned: false,
+                  primary: true,
+                  automaticallyImplyLeading: false,
+                  backgroundColor: cs.surfaceContainerLow,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  toolbarHeight: 58,
+                  titleSpacing: AppSpacing.screenMargin,
+                  title: Row(
+                    children: [
+                      const _EmberFestiveLogo(size: 32),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Ember',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurface,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  actions: const [
+                    HeaderHistoryButton(),
+                    SizedBox(width: 2),
+                    Padding(
+                      padding:
+                          EdgeInsets.only(right: AppSpacing.screenMargin - 4),
+                      child: AccountAvatarButton(),
+                    ),
+                  ],
+                ),
 
-        // ── Speed dial (replaces Top Picks for You) ─────────────────────
-        Obx(() {
-          final entries = buildSpeedDialEntries(home.ytShelves);
-          if (entries.isEmpty && home.loadingFeed.value) {
-            return const SliverToBoxAdapter(child: _TopPicksSkeleton());
-          }
-          if (entries.isEmpty) {
-            return const SliverToBoxAdapter(child: SizedBox.shrink());
-          }
-          return SliverToBoxAdapter(child: SpeedDialSection(entries: entries));
-        }),
+                // ── Mood quick-filter chips (scroll with feed) ──────────
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 6),
+                    child: SizedBox(
+                      height: 38,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.screenMargin,
+                        ),
+                        itemCount: _homeMoods.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) {
+                          final mood = _homeMoods[i];
+                          return Obx(() {
+                            final selected = home.selectedMood.value == mood;
+                            return Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  home.selectMood(mood);
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: AppMotion.emphasizedDecelerate,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  decoration: ShapeDecoration(
+                                    color: selected
+                                        ? cs.secondaryContainer
+                                        : cs.surfaceContainerLow,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Center(
+                                    child: AnimatedDefaultTextStyle(
+                                      duration:
+                                          const Duration(milliseconds: 180),
+                                      style:
+                                          theme.textTheme.labelLarge!.copyWith(
+                                        color: selected
+                                            ? cs.onSecondaryContainer
+                                            : cs.onSurface,
+                                        fontWeight: selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                      child: Text(mood),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ),
 
-        // ── YouTube Music Home Feed (or loading / local fallback) ────────
-        Obx(() {
-          final shelves = home.ytShelves;
+                // ── Active mood results (replaces Speed dial & feed) ─
+                    Obx(() {
+                      final mood = home.selectedMood.value;
+                      if (mood == null) {
+                        return const SliverToBoxAdapter(
+                          child: SizedBox.shrink(),
+                        );
+                      }
+                      if (home.moodLoading.value) {
+                        return const SliverToBoxAdapter(
+                          child: HomeFeedShimmer(),
+                        );
+                      }
+                      if (home.moodError.value &&
+                          home.moodSongs.isEmpty &&
+                          home.moodAlbums.isEmpty) {
+                        return SliverToBoxAdapter(
+                          child: _FeedStatusBanner(
+                            message: 'Could not load $mood picks',
+                            onRetry: home.refreshActiveMood,
+                          ),
+                        );
+                      }
+                      return SliverList(
+                        delegate: SliverChildListDelegate([
+                          const SizedBox(height: 8),
+                          if (home.moodSongs.isNotEmpty)
+                            _SongColumnsShelf(
+                              title: '$mood picks',
+                              tracks: home.moodSongs.toList(),
+                            ),
+                          if (home.moodAlbums.isNotEmpty)
+                            _Carousel(
+                              title: '$mood albums',
+                              cardSize: 148,
+                              children: home.moodAlbums
+                                  .map((a) => ArtCard(
+                                        imageUrl: sizedThumb(
+                                            a.thumbnail, ThumbnailSize.card),
+                                        title: a.title,
+                                        subtitle: a.artist,
+                                        size: 148,
+                                        onTap: () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                AlbumDetailScreen(album: a),
+                                          ),
+                                        ),
+                                      ))
+                                  .toList(),
+                            ),
+                        ]),
+                      );
+                    }),
+
+                    // ── Speed dial ───────────────────────────────────────
+                    Obx(() {
+                      if (home.selectedMood.value != null) {
+                        return const SliverToBoxAdapter(
+                          child: SizedBox.shrink(),
+                        );
+                      }
+                      final entries = buildSpeedDialEntries(home.ytShelves);
+                      if (entries.isEmpty && home.loadingFeed.value) {
+                        return const SliverToBoxAdapter(
+                          child: _TopPicksSkeleton(),
+                        );
+                      }
+                      if (entries.isEmpty) {
+                        return const SliverToBoxAdapter(
+                          child: SizedBox.shrink(),
+                        );
+                      }
+                      return SliverToBoxAdapter(
+                        child: SpeedDialSection(entries: entries),
+                      );
+                    }),
+
+                    // ── YouTube Music Home Feed (or local fallback) ──────
+                    Obx(() {
+                      if (home.selectedMood.value != null) {
+                        return const SliverToBoxAdapter(
+                          child: SizedBox.shrink(),
+                        );
+                      }
+                      final shelves = home.ytShelves;
           final loading = home.loadingFeed.value;
           final hasError = home.feedError.value;
 
@@ -450,14 +714,25 @@ class HomeScreen extends StatelessWidget {
           );
         }),
 
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: bottomDockInset(context) +
-                MediaQuery.paddingOf(context).bottom,
-          ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: bottomDockInset(context) +
+                            MediaQuery.paddingOf(context).bottom,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        // Solid status-bar scrim so scrolling cards never show behind clock
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: topPad,
+          child: ColoredBox(color: cs.surfaceContainerLow),
         ),
       ],
-    ),
     );
   }
 }
@@ -542,4 +817,123 @@ class _FeedStatusBanner extends StatelessWidget {
 
 void _openMix(BuildContext context, Mix mix) => Navigator.of(context)
     .push(MaterialPageRoute(builder: (_) => MixDetailScreen(mix: mix)));
+
+/// Ember logo with a lightweight seasonal Santa hat & snowflakes overlay
+/// (shown during December).
+class _EmberFestiveLogo extends StatelessWidget {
+  final double size;
+  const _EmberFestiveLogo({this.size = 32});
+
+  @override
+  Widget build(BuildContext context) {
+    final showFestive = DateTime.now().month == DateTime.december;
+    final logo = Image.asset(
+      'assets/app_icon_foreground.png',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+    );
+    if (!showFestive) return logo;
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: size + 8,
+      height: size + 6,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.bottomLeft,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 1),
+            child: logo,
+          ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _FestiveOverlayPainter(
+                flakeColor: cs.primary.withValues(alpha: 0.85),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FestiveOverlayPainter extends CustomPainter {
+  final Color flakeColor;
+  const _FestiveOverlayPainter({required this.flakeColor});
+
+  void _drawFlake(Canvas canvas, Offset c, double r, Paint paint) {
+    for (var i = 0; i < 3; i++) {
+      final angle = i * (3.1415926535 / 3);
+      final dx = r * (i == 0 ? 1.0 : (i == 1 ? 0.5 : -0.5));
+      final dy = r * (i == 0 ? 0.0 : 0.8660254);
+      final _ = angle;
+      canvas.drawLine(
+        Offset(c.dx - dx, c.dy - dy),
+        Offset(c.dx + dx, c.dy + dy),
+        paint,
+      );
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Tiny snowflakes around the logo.
+    final flakePaint = Paint()
+      ..color = flakeColor
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round;
+    _drawFlake(canvas, Offset(w * 0.06, h * 0.44), 2.5, flakePaint);
+    _drawFlake(canvas, Offset(w * 0.90, h * 0.24), 2.8, flakePaint);
+    _drawFlake(canvas, Offset(w * 0.95, h * 0.56), 2.0, flakePaint);
+
+    // Santa hat perched on top of the Ember logo.
+    final hatPath = Path()
+      ..moveTo(w * 0.30, h * 0.32)
+      ..quadraticBezierTo(w * 0.42, h * 0.02, w * 0.64, h * 0.14)
+      ..lineTo(w * 0.72, h * 0.22)
+      ..quadraticBezierTo(w * 0.56, h * 0.16, w * 0.58, h * 0.32)
+      ..close();
+    canvas.drawPath(
+      hatPath,
+      Paint()
+        ..color = const Color(0xFFD93025)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+
+    // Fluffy white brim.
+    final brim = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(w * 0.45, h * 0.32),
+        width: w * 0.34,
+        height: h * 0.11,
+      ),
+      const Radius.circular(99),
+    );
+    canvas.drawRRect(
+      brim,
+      Paint()
+        ..color = const Color(0xFFF8F9FA)
+        ..isAntiAlias = true,
+    );
+
+    // Pom-pom ball on tip of hat.
+    canvas.drawCircle(
+      Offset(w * 0.73, h * 0.22),
+      h * 0.075,
+      Paint()
+        ..color = const Color(0xFFF8F9FA)
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FestiveOverlayPainter oldDelegate) =>
+      oldDelegate.flakeColor != flakeColor;
+}
 

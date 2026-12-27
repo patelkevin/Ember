@@ -104,11 +104,17 @@ class QueueView extends StatelessWidget {
   /// Shown right after "Now playing" (the sheet's "More like this").
   final Widget? afterNowPlaying;
 
+  /// When true (default in the bottom sheet), rows show clean `⋮` actions.
+  /// When false (unlocked), rows show drag handles on the left and remove/select
+  /// controls on the right.
+  final bool locked;
+
   const QueueView({
     super.key,
     this.controller,
     this.bottomPadding = 24,
     this.afterNowPlaying,
+    this.locked = true,
   });
 
   @override
@@ -148,6 +154,7 @@ class QueueView extends StatelessWidget {
               onJump: handler.skipToQueueItem,
               onRemove: handler.removeQueueItem,
               onMove: handler is MyAudioHandler ? handler.moveQueueItem : null,
+              locked: locked,
             );
           },
         );
@@ -166,6 +173,7 @@ class _QueueList extends StatelessWidget {
   final void Function(int index) onJump;
   final Future<void> Function(MediaItem item) onRemove;
   final Future<void> Function(int oldIndex, int newIndex)? onMove;
+  final bool locked;
 
   const _QueueList({
     required this.controller,
@@ -177,6 +185,7 @@ class _QueueList extends StatelessWidget {
     required this.onJump,
     required this.onRemove,
     this.onMove,
+    this.locked = true,
   });
 
   @override
@@ -292,14 +301,13 @@ class _QueueList extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(AppSpacing.screenMargin, first ? 8 : 24,
-          AppSpacing.screenMargin, 8),
+      padding: EdgeInsets.fromLTRB(AppSpacing.screenMargin, first ? 8 : 22,
+          AppSpacing.screenMargin, 10),
       child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: cs.onSurfaceVariant,
-          letterSpacing: 1.1,
-          fontWeight: FontWeight.w600,
+        text,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: cs.onSurface,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -308,75 +316,148 @@ class _QueueList extends StatelessWidget {
   Widget _tile(BuildContext context, int index,
       {bool isCurrent = false, bool past = false, int? dragIndex}) {
     final item = queue[index];
-    final cs = Theme.of(context).colorScheme;
-    final tile = TrackTile(
-      key: ValueKey('q-${item.id}-$index'),
-      imageUrl: sizedThumb(item.artUri?.toString(), ThumbnailSize.tile),
-      title: item.title,
-      subtitle: item.artist ?? '',
-      active: isCurrent,
-      trailing: isCurrent
-          ? Obx(() => _EqualizerBars(
-                playing: Get.find<PlayerController>().buttonState.value ==
-                    PlayButtonState.playing,
-                color: cs.primary,
-              ))
-          : past
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Remove from queue',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.close_rounded,
-                          color: cs.onSurfaceVariant, size: 18),
-                      onPressed: () {
-                        AppHaptics.light();
-                        onRemove(item);
-                      },
-                    ),
-                    if (dragIndex != null)
-                      ReorderableDragStartListener(
-                        index: dragIndex,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(2, 8, 4, 8),
-                          child: Icon(
-                            Icons.drag_handle_rounded,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.72),
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final durStr =
+        item.duration != null && item.duration! > Duration.zero
+            ? fmtDuration(item.duration!)
+            : '';
+    final artistStr = item.artist ?? '';
+    final subtitle = durStr.isNotEmpty
+        ? (artistStr.isNotEmpty ? '$artistStr · $durStr' : durStr)
+        : artistStr;
+    final artUrl = sizedThumb(item.artUri?.toString(), ThumbnailSize.tile);
+
+    void openActions() => showTrackActionsSheet(
+          context,
+          videoId: item.id,
+          title: item.title,
+          artist: artistStr,
+          thumbnail: item.artUri?.toString() ?? '',
+          duration: item.duration,
+        );
+
+    final row = InkWell(
       onTap: () => onJump(index),
-      onLongPress: () => showTrackActionsSheet(
-        context,
-        videoId: item.id,
-        title: item.title,
-        artist: item.artist ?? '',
-        thumbnail: item.artUri?.toString() ?? '',
-        duration: item.duration,
+      onLongPress: openActions,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          !locked && dragIndex != null ? 6 : 12,
+          9,
+          6,
+          9,
+        ),
+        child: Row(
+          children: [
+            if (!locked && dragIndex != null)
+              ReorderableDragStartListener(
+                index: dragIndex,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    color: isCurrent
+                        ? cs.onPrimaryContainer
+                        : cs.onSurfaceVariant,
+                    size: 22,
+                  ),
+                ),
+              ),
+            if (isCurrent)
+              _QueueCookieThumb(imageUrl: artUrl, size: 48)
+            else
+              ArtImage(url: artUrl, size: 48, radius: 10),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: isCurrent ? cs.onPrimaryContainer : cs.onSurface,
+                      fontWeight:
+                          isCurrent ? FontWeight.w700 : FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: isCurrent
+                            ? cs.onPrimaryContainer.withValues(alpha: 0.78)
+                            : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (locked)
+              IconButton(
+                tooltip: 'More actions',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  color: isCurrent
+                      ? cs.onPrimaryContainer
+                      : cs.onSurfaceVariant,
+                  size: 20,
+                ),
+                onPressed: openActions,
+              )
+            else if (!isCurrent && !past)
+              IconButton(
+                tooltip: 'Remove from queue',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: cs.onSurfaceVariant,
+                  size: 20,
+                ),
+                onPressed: () {
+                  AppHaptics.light();
+                  onRemove(item);
+                },
+              ),
+          ],
+        ),
       ),
     );
 
     if (isCurrent) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: cs.surfaceContainer,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: tile,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screenMargin,
+          vertical: 3,
+        ),
+        child: Material(
+          color: cs.primaryContainer.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(999),
+          clipBehavior: Clip.antiAlias,
+          child: row,
         ),
       );
     }
 
     // The current song can't be swiped away, and history stays put; upcoming
     // rows swipe left to remove.
-    if (past) return tile;
+    if (past) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screenMargin,
+          vertical: 2,
+        ),
+        child: row,
+      );
+    }
     return Dismissible(
       key: ValueKey('qd-${item.id}-$index'),
       direction: DismissDirection.endToStart,
@@ -406,16 +487,133 @@ class _QueueList extends StatelessWidget {
             ),
           );
       },
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: AppSpacing.screenMargin + 6),
-        color: Theme.of(context).colorScheme.errorContainer,
-        child: Icon(Icons.remove_circle_outline_rounded,
-            color: Theme.of(context).colorScheme.onErrorContainer),
+      background: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screenMargin,
+          vertical: 3,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 22),
+            color: cs.errorContainer,
+            child: Icon(Icons.remove_circle_outline_rounded,
+                color: cs.onErrorContainer),
+          ),
+        ),
       ),
-      child: tile,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screenMargin,
+          vertical: 3,
+        ),
+        child: Material(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: row,
+        ),
+      ),
     );
   }
+}
+
+/// Rotating 9-lobed cookie-masked thumbnail for the currently playing queue row.
+/// Only the border rotates while playing; artwork stays upright.
+class _QueueCookieThumb extends StatefulWidget {
+  final String imageUrl;
+  final double size;
+  const _QueueCookieThumb({required this.imageUrl, required this.size});
+
+  @override
+  State<_QueueCookieThumb> createState() => _QueueCookieThumbState();
+}
+
+class _QueueCookieThumbState extends State<_QueueCookieThumb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
+  Worker? _stateWorker;
+
+  @override
+  void initState() {
+    super.initState();
+    final pc = Get.find<PlayerController>();
+    _stateWorker = ever<PlayButtonState>(pc.buttonState, _syncSpin);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncSpin(Get.find<PlayerController>().buttonState.value);
+  }
+
+  void _syncSpin(PlayButtonState state) {
+    final reduce =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (state == PlayButtonState.playing && !reduce) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else {
+      if (_spin.isAnimating) _spin.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stateWorker?.dispose();
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipPath(
+      clipper: _QueueCookieClipper(rotation: _spin),
+      child: ArtImage(
+        url: widget.imageUrl,
+        size: widget.size,
+        radius: 0,
+      ),
+    );
+  }
+}
+
+class _QueueCookieClipper extends CustomClipper<Path> {
+  final Animation<double> rotation;
+  _QueueCookieClipper({required this.rotation}) : super(reclip: rotation);
+
+  static const int _lobes = 9;
+  static const int _steps = 72;
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final outer = math.min(cx, cy);
+    final inner = outer * 0.90;
+    final phase = rotation.value * 2 * math.pi;
+    for (var i = 0; i <= _steps; i++) {
+      final t = (i / _steps) * 2 * math.pi;
+      final r = inner +
+          (outer - inner) * (0.5 + 0.5 * math.cos(_lobes * (t - phase)));
+      final x = cx + r * math.cos(t);
+      final y = cy + r * math.sin(t);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    return path..close();
+  }
+
+  @override
+  bool shouldReclip(covariant _QueueCookieClipper oldClipper) =>
+      oldClipper.rotation != rotation;
 }
 
 /// "Previously played · N" — collapsed by default; tap to reveal the songs

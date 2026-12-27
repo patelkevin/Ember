@@ -6,6 +6,7 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -477,13 +478,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: cs.primary,
-                    ),
+                  child: EmberLoadingIndicator(
+                    size: 36,
+                    contained: true,
+                    color: cs.primary,
                   ),
                 ),
               ),
@@ -550,9 +548,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
     return Stack(
       children: [
-        RefreshIndicator(
-          color: cs.primary,
-          backgroundColor: cs.surfaceContainerHigh,
+        EmberRefreshIndicator(
           onRefresh: _loadYtPlaylists,
           child: scroll,
         ),

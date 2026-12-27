@@ -230,7 +230,7 @@ class _WavyTrackPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
-    const strokeW = 6.0;
+    const strokeW = 9.0;
     const trackLeft = 8.0;
     final trackRight = math.max(trackLeft, size.width - 8.0);
     final trackW = trackRight - trackLeft;
@@ -431,13 +431,9 @@ class _RoundPlayButtonState extends State<_RoundPlayButton> {
             onTap: loading ? null : widget.onTap,
             child: Center(
               child: loading
-                  ? SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: cs.onSecondary,
-                      ),
+                  ? EmberLoadingIndicator(
+                      size: 28,
+                      color: cs.onSecondary,
                     )
                   : Row(
                       mainAxisSize: MainAxisSize.min,
@@ -527,13 +523,9 @@ class _NowPlayingPlayButtonState extends State<NowPlayingPlayButton> {
             onTap: loading ? null : widget.onTap,
             child: Center(
               child: loading
-                  ? SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: cs.onPrimary,
-                      ),
+                  ? EmberLoadingIndicator(
+                      size: 30,
+                      color: cs.onPrimary,
                     )
                   : Icon(
                       playing
@@ -619,6 +611,13 @@ class _VolumeBarState extends State<_VolumeBar> {
   }
 }
 
+/// Custom Material 3 Expressive-inspired connected button group for Now Playing.
+///
+/// Flutter 3.50.1 (`package:flutter/material.dart`) does not ship a stock
+/// Expressive connected button group, so this is built with standard Material
+/// primitives using semantic [ColorScheme] roles, 48 dp touch targets,
+/// press-state corner tightening, `Semantics(button: true, toggled: ...)`,
+/// and reduced-motion support.
 class _SecondaryBar extends StatelessWidget {
   final PlayerController pc;
   const _SecondaryBar({required this.pc});
@@ -628,57 +627,196 @@ class _SecondaryBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        Obx(() {
-          final active = pc.isLoopEnabled.value;
-          return IconButton(
-            isSelected: active,
-            tooltip: active ? 'Repeat one on' : 'Repeat off',
-            style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: pc.toggleLoop,
-            icon: Icon(
-              Icons.repeat_rounded,
-              size: 23,
-              color: cs.onSurface.withValues(alpha: 0.85),
+        Expanded(
+          child: Row(
+            children: [
+              _ExpressiveGroupButton(
+                icon: Icons.queue_music_rounded,
+                tooltip: 'Queue',
+                selected: false,
+                isFirst: true,
+                onPressed: () => showQueueSheet(context),
+              ),
+              Obx(() {
+                final active = pc.sleepTimerEnd.value != null;
+                return _ExpressiveGroupButton(
+                  icon: Icons.bedtime_outlined,
+                  selectedIcon: Icons.bedtime_rounded,
+                  tooltip: 'Sleep timer',
+                  selected: active,
+                  onPressed: () => _TopBar()._showSleepTimerSheet(context, pc),
+                );
+              }),
+              Obx(() {
+                final active = pc.isShuffleEnabled.value;
+                return _ExpressiveGroupButton(
+                  icon: Icons.shuffle_rounded,
+                  tooltip: active ? 'Shuffle on' : 'Shuffle off',
+                  selected: active,
+                  onPressed: pc.toggleShuffle,
+                );
+              }),
+              if (Get.isRegistered<LyricsController>())
+                Obx(() {
+                  final lc = Get.find<LyricsController>();
+                  final active = lc.isOpen.value;
+                  return _ExpressiveGroupButton(
+                    icon: Icons.lyrics_outlined,
+                    selectedIcon: Icons.lyrics_rounded,
+                    tooltip: active ? 'Close lyrics' : 'Lyrics',
+                    selected: active,
+                    onPressed: () =>
+                        active ? lc.closeLyrics() : lc.openLyrics(),
+                  );
+                }),
+              Obx(() {
+                final active = pc.isLoopEnabled.value;
+                return _ExpressiveGroupButton(
+                  icon: Icons.repeat_rounded,
+                  selectedIcon: Icons.repeat_one_rounded,
+                  tooltip: active ? 'Repeat one on' : 'Repeat off',
+                  selected: active,
+                  isLast: true,
+                  onPressed: pc.toggleLoop,
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Semantics(
+          button: true,
+          label: 'More options',
+          child: Tooltip(
+            message: 'More options',
+            child: Material(
+              color: cs.surfaceContainerHigh,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  AppHaptics.light();
+                  _TopBar()._showMoreSheet(context);
+                },
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(
+                    Icons.more_vert_rounded,
+                    size: 22,
+                    color: cs.onSurface,
+                  ),
+                ),
+              ),
             ),
-            selectedIcon: Icon(
-              Icons.repeat_one_rounded,
-              size: 23,
-              color: cs.secondary,
-            ),
-          );
-        }),
-        Obx(() {
-          final active = pc.sleepTimerEnd.value != null;
-          return IconButton(
-            isSelected: active,
-            tooltip: 'Sleep timer',
-            style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => _TopBar()._showSleepTimerSheet(context, pc),
-            icon: Icon(
-              Icons.bedtime_outlined,
-              size: 23,
-              color: cs.onSurface.withValues(alpha: 0.85),
-            ),
-            selectedIcon: Icon(
-              Icons.bedtime_rounded,
-              size: 23,
-              color: cs.secondary,
-            ),
-          );
-        }),
-        IconButton(
-          tooltip: 'Queue',
-          style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => showQueueSheet(context),
-          icon: Icon(
-            Icons.queue_music_rounded,
-            size: 24,
-            color: cs.onSurface.withValues(alpha: 0.85),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ExpressiveGroupButton extends StatefulWidget {
+  final IconData icon;
+  final IconData? selectedIcon;
+  final String tooltip;
+  final bool selected;
+  final bool isFirst;
+  final bool isLast;
+  final VoidCallback onPressed;
+
+  const _ExpressiveGroupButton({
+    required this.icon,
+    this.selectedIcon,
+    required this.tooltip,
+    required this.selected,
+    this.isFirst = false,
+    this.isLast = false,
+    required this.onPressed,
+  });
+
+  @override
+  State<_ExpressiveGroupButton> createState() => _ExpressiveGroupButtonState();
+}
+
+class _ExpressiveGroupButtonState extends State<_ExpressiveGroupButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final duration =
+        reducedMotion ? Duration.zero : const Duration(milliseconds: 200);
+
+    // M3 Expressive connected button group geometry:
+    // - Unselected: snug 2 dp gap, 24 dp outer ends, 8 dp inner corners.
+    // - Selected: full pill (24 dp), high-contrast primary/onPrimary fill,
+    //   and extra breathing gap (3 dp each side) around the expanded pill.
+    // - Pressed: tightens corners slightly for tactile feedback.
+    final BorderRadius radius = widget.selected
+        ? BorderRadius.circular(24)
+        : _pressed
+            ? BorderRadius.circular(12)
+            : BorderRadius.horizontal(
+                left: Radius.circular(widget.isFirst ? 24 : 8),
+                right: Radius.circular(widget.isLast ? 24 : 8),
+              );
+
+    final double hMargin = widget.selected ? 3.5 : 1.0;
+
+    return Expanded(
+      flex: widget.selected ? 12 : 10,
+      child: Semantics(
+        button: true,
+        toggled: widget.selected,
+        label: widget.tooltip,
+        child: Tooltip(
+          message: widget.tooltip,
+          child: AnimatedPadding(
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.only(
+              left: widget.isFirst && !widget.selected ? 0 : hMargin,
+              right: widget.isLast && !widget.selected ? 0 : hMargin,
+            ),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              height: 48,
+              decoration: BoxDecoration(
+                color: widget.selected ? cs.primary : cs.surfaceContainerHigh,
+                borderRadius: radius,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onHighlightChanged: (v) {
+                    if (_pressed != v) setState(() => _pressed = v);
+                  },
+                  onTap: () {
+                    AppHaptics.selection();
+                    widget.onPressed();
+                  },
+                  child: Center(
+                    child: Icon(
+                      widget.selected
+                          ? (widget.selectedIcon ?? widget.icon)
+                          : widget.icon,
+                      size: 22,
+                      color: widget.selected
+                          ? cs.onPrimary
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

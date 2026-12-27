@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
@@ -137,182 +138,119 @@ class _PlayerBodyState extends State<_PlayerBody>
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final size = MediaQuery.sizeOf(context);
     final viewPad = MediaQuery.viewPaddingOf(context);
-    // Full-bleed hero art spans edge-to-edge down to just past the middle.
-    final artHeight = (size.height * 0.56).clamp(320.0, 560.0);
+    final artSide = (size.width - 48).clamp(240.0, 380.0);
+    final maxArtHeight = (size.height - viewPad.top - viewPad.bottom - 380.0)
+        .clamp(220.0, artSide);
+    final cardSize = math.min(artSide, maxArtHeight);
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // ── Full-bleed edge-to-edge swipeable artwork ───────────────────
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: artHeight,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _SwipeableArtwork(pc: pc),
-              // Subtle top scrim for drag handle / status bar legibility.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: viewPad.top + 88,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          cs.surface.withValues(alpha: 0.72),
-                          cs.surface.withValues(alpha: 0.28),
-                          cs.surface.withValues(alpha: 0.0),
-                        ],
-                        stops: const [0.0, 0.55, 1.0],
-                      ),
+    return ColoredBox(
+      color: cs.surface,
+      child: Column(
+        children: [
+          // ── Top bar (circular collapse, context label, speed chip) ────
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, viewPad.top + 8, 20, 4),
+            child: _reveal(
+              Row(
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'Collapse',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      backgroundColor: cs.surfaceContainerHigh,
+                      foregroundColor: cs.onSurface,
+                      shape: const CircleBorder(),
                     ),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 24,
+                    ),
+                    onPressed: () => Navigator.of(context).maybePop(),
                   ),
-                ),
-              ),
-              // Smooth bottom fade into solid obsidian surface (#0C0D11).
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: -1,
-                height: artHeight * 0.58,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          cs.surface.withValues(alpha: 0.0),
-                          cs.surface.withValues(alpha: 0.35),
-                          cs.surface.withValues(alpha: 0.85),
-                          cs.surface,
-                        ],
-                        stops: const [0.0, 0.42, 0.8, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // ── Top handle + context label (tap chevron or swipe down) ──────
-        Positioned(
-          top: viewPad.top + 6,
-          left: 16,
-          right: 16,
-          child: _reveal(
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 6,
-                    ),
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: cs.onSurface.withValues(alpha: 0.42),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'Collapse',
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(44, 44),
-                        backgroundColor: Colors.black.withValues(alpha: 0.72),
-                        foregroundColor: Colors.white,
-                        shape: const CircleBorder(),
-                      ),
-                      icon: const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 24,
-                      ),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                    Expanded(
-                      child: Obx(() {
-                        final song = pc.currentSong.value;
-                        final album = (song?.album ?? '').trim();
-                        final label = album.isNotEmpty
-                            ? 'Playing from $album'
-                            : 'Now playing';
-                        return Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: cs.onSurface.withValues(alpha: 0.92),
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.1,
-                          ),
-                        );
-                      }),
-                    ),
-                    Obx(() {
-                      final speed = pc.playbackSpeed.value;
-                      if ((speed - 1.0).abs() < 0.01) {
-                        return const SizedBox(width: 44);
-                      }
-                      final label = speed == speed.roundToDouble()
-                          ? '${speed.toStringAsFixed(0)}.0x'
-                          : '${speed}x';
-                      return ActionChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(label),
-                        labelStyle: theme.textTheme.labelSmall?.copyWith(
-                          color: cs.primary,
+                  Expanded(
+                    child: Obx(() {
+                      final song = pc.currentSong.value;
+                      final album = (song?.album ?? '').trim();
+                      final label = album.isNotEmpty
+                          ? 'Playing from $album'
+                          : 'Now playing';
+                      return Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: cs.onSurface,
                           fontWeight: FontWeight.w700,
+                          letterSpacing: -0.1,
                         ),
-                        side: BorderSide(
-                          color: cs.primary.withValues(alpha: 0.5),
-                        ),
-                        onPressed: () => _TopBar()._showSpeedSheet(context, pc),
                       );
                     }),
-                  ],
-                ),
-              ],
+                  ),
+                  Obx(() {
+                    final speed = pc.playbackSpeed.value;
+                    if ((speed - 1.0).abs() < 0.01) {
+                      return const SizedBox(width: 44);
+                    }
+                    final label = speed == speed.roundToDouble()
+                        ? '${speed.toStringAsFixed(0)}.0x'
+                        : '${speed}x';
+                    return ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(label),
+                      labelStyle: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      side: BorderSide(
+                        color: cs.primary.withValues(alpha: 0.5),
+                      ),
+                      onPressed: () => _TopBar()._showSpeedSheet(context, pc),
+                    );
+                  }),
+                ],
+              ),
             ),
           ),
-        ),
 
-        // ── Bottom controls cluster ─────────────────────────────────────
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Padding(
+          // ── Centered rounded square swipeable artwork ─────────────────
+          Expanded(
+            child: Center(
+              child: _reveal(
+                Container(
+                  width: cardSize,
+                  height: cardSize,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    color: cs.surfaceContainerLow,
+                    boxShadow: [
+                      BoxShadow(
+                        color: cs.shadow.withValues(alpha: 0.32),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _SwipeableArtwork(pc: pc),
+                ),
+              ),
+            ),
+          ),
+
+          // ── Bottom controls cluster ───────────────────────────────────
+          Padding(
             padding: EdgeInsets.fromLTRB(
               24,
-              0,
+              8,
               24,
-              viewPad.bottom + 10,
+              viewPad.bottom + 14,
             ),
             child: _reveal(
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Title, Artist, Star (Like), More
+                  // Title, Artist + connected Share / Like button group
                   Obx(() {
                     final song = pc.currentSong.value;
                     final artist = YtMusicService.cleanArtistLabel(
@@ -395,162 +333,80 @@ class _PlayerBodyState extends State<_PlayerBody>
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        IconButton.filledTonal(
-                          isSelected: liked,
-                          tooltip: liked ? 'Unlike song' : 'Like song',
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(44, 44),
-                            backgroundColor: cs.surfaceContainerHigh
-                                .withValues(alpha: 0.82),
-                            foregroundColor: cs.onSurface,
-                          ),
-                          onPressed: pc.toggleLike,
-                          icon: Icon(
-                            Icons.favorite_border_rounded,
-                            size: 22,
-                            color: cs.secondary,
-                          ),
-                          selectedIcon: Icon(
-                            Icons.favorite_rounded,
-                            size: 22,
-                            color: cs.secondary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton.filledTonal(
-                          tooltip: 'More options',
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(44, 44),
-                            backgroundColor: cs.surfaceContainerHigh
-                                .withValues(alpha: 0.82),
-                            foregroundColor: cs.onSurface,
-                          ),
-                          onPressed: () => _TopBar()._showMoreSheet(context),
-                          icon: Icon(
-                            Icons.more_horiz_rounded,
-                            size: 22,
-                            color: cs.onSurface,
-                          ),
+                        const SizedBox(width: 12),
+                        // Connected Share + Like group
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Material(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: const BorderRadius.horizontal(
+                                left: Radius.circular(18),
+                                right: Radius.circular(6),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  final s = pc.currentSong.value;
+                                  if (s != null) {
+                                    ShareHelper.shareSong(
+                                      videoId: s.id,
+                                      title: s.title,
+                                      artist: s.artist,
+                                    );
+                                  }
+                                },
+                                child: Tooltip(
+                                  message: 'Share',
+                                  child: SizedBox(
+                                    width: 46,
+                                    height: 44,
+                                    child: Icon(
+                                      Icons.share_outlined,
+                                      size: 20,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Material(
+                              color: liked
+                                  ? cs.secondaryContainer
+                                  : cs.surfaceContainerHigh,
+                              borderRadius: const BorderRadius.horizontal(
+                                left: Radius.circular(6),
+                                right: Radius.circular(18),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: pc.toggleLike,
+                                child: Tooltip(
+                                  message: liked ? 'Unlike song' : 'Like song',
+                                  child: SizedBox(
+                                    width: 46,
+                                    height: 44,
+                                    child: Icon(
+                                      liked
+                                          ? Icons.favorite_rounded
+                                          : Icons.favorite_border_rounded,
+                                      size: 21,
+                                      color: liked
+                                          ? cs.onSecondaryContainer
+                                          : cs.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     );
                   }),
 
-                  // ── Synced lyric snippet pill ─────────────────────────
-                  if (Get.isRegistered<LyricsController>())
-                    Obx(() {
-                      final lc = Get.find<LyricsController>();
-                      final available = lc.isAvailable.value;
-                      String snippet = '';
-                      if (lc.hasSynced.value && lc.parsedLyrics.isNotEmpty) {
-                        final idx = lc.activeIndex.value;
-                        final lines = lc.parsedLyrics;
-                        if (idx >= 0 && idx < lines.length) {
-                          snippet = lines[idx].text.trim();
-                        } else {
-                          // Before the first timestamp, preview the opening line.
-                          snippet = lines.first.text.trim();
-                        }
-                      } else if (lc.plainLyrics.value.isNotEmpty) {
-                        snippet = lc.plainLyrics.value
-                            .split('\n')
-                            .map((l) => l.trim())
-                            .firstWhere((l) => l.isNotEmpty, orElse: () => '');
-                      }
-                      if (snippet.isEmpty && !available) {
-                        return const SizedBox(height: 16);
-                      }
-                      final display =
-                          snippet.isNotEmpty ? snippet : 'Live lyrics';
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 18, bottom: 18),
-                        child: Material(
-                          color: cs.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(999),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: lc.openLyrics,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 13,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.music_note_rounded,
-                                    size: 18,
-                                    color: cs.secondary,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: ClipRect(
-                                      child: AnimatedSwitcher(
-                                        duration: reducedMotion
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 340),
-                                        reverseDuration: reducedMotion
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 220),
-                                        switchInCurve: Curves.easeOutCubic,
-                                        switchOutCurve: Curves.easeInCubic,
-                                        transitionBuilder: (child, anim) {
-                                          if (reducedMotion) return child;
-                                          final isIncoming =
-                                              child.key == ValueKey(display);
-                                          final slide = Tween<Offset>(
-                                            begin: Offset(
-                                              0,
-                                              isIncoming ? 0.55 : -0.55,
-                                            ),
-                                            end: Offset.zero,
-                                          ).animate(anim);
-                                          return FadeTransition(
-                                            opacity: anim,
-                                            child: SlideTransition(
-                                              position: slide,
-                                              child: child,
-                                            ),
-                                          );
-                                        },
-                                        layoutBuilder: (current, previous) =>
-                                            Stack(
-                                          alignment: Alignment.centerLeft,
-                                          children: [
-                                            ...previous,
-                                            if (current != null) current,
-                                          ],
-                                        ),
-                                        child: Text(
-                                          display,
-                                          key: ValueKey(display),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.bodyMedium
-                                              ?.copyWith(
-                                            color: snippet.isNotEmpty
-                                                ? cs.onSurface
-                                                : cs.onSurfaceVariant,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 18,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-
+                  const SizedBox(height: 18),
                   _SeekBar(pc: pc),
                   const SizedBox(height: 22),
                   _Controls(pc: pc),
@@ -558,14 +414,14 @@ class _PlayerBodyState extends State<_PlayerBody>
                     const SizedBox(height: AppSpacing.stackSm),
                     _VolumeBar(pc: pc),
                   ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 22),
                   _SecondaryBar(pc: pc),
                 ],
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

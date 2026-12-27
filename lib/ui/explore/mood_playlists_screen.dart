@@ -6,6 +6,7 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 
 import '../../services/album_service.dart';
 import '../../services/explore_service.dart';
@@ -159,9 +160,7 @@ class _MoodPlaylistsScreenState extends State<MoodPlaylistsScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: RefreshIndicator(
-        color: cs.primary,
-        backgroundColor: cs.surfaceContainer,
+      body: EmberRefreshIndicator(
         onRefresh: _loadInitial,
         child: CustomScrollView(
           controller: _scrollController,
@@ -404,7 +403,8 @@ class _MoodPlaylistsScreenState extends State<MoodPlaylistsScreen> {
               const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.only(bottom: 28),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                      child: EmberLoadingIndicator(size: 36, contained: true)),
                 ),
               ),
           ],

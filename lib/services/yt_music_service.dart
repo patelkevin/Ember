@@ -1537,32 +1537,43 @@ class YtMusicService {
       }
     }
 
-    final token = _extractHomeContinuation(sectionList ?? data);
+    final token = _extractHomeContinuation(sectionList ?? data, rawContents);
     return YtHomeFeedResult(shelves: shelves, continuation: token);
   }
 
-  static String? _extractHomeContinuation(dynamic node) {
+  static String? _extractHomeContinuation(
+    dynamic node, [
+    List<dynamic>? extraContents,
+  ]) {
+    String? scanItems(List<dynamic>? items) {
+      if (items == null) return null;
+      for (final item in items) {
+        if (item is Map && item['continuationItemRenderer'] is Map) {
+          final tok = item['continuationItemRenderer']?['continuationEndpoint']
+              ?['continuationCommand']?['token'] as String?;
+          if (tok != null && tok.isNotEmpty) return tok;
+        }
+      }
+      return null;
+    }
+
     if (node is Map) {
       final continuations = node['continuations'];
       if (continuations is List) {
         for (final c in continuations) {
           if (c is Map) {
-            final tok = c['nextContinuationData']?['continuation'] as String?;
+            final tok = (c['nextContinuationData']?['continuation'] ??
+                c['reloadContinuationData']?['continuation'] ??
+                c['continuationCommand']?['token']) as String?;
             if (tok != null && tok.isNotEmpty) return tok;
           }
         }
       }
-      final contents = node['contents'];
-      if (contents is List) {
-        for (final item in contents) {
-          if (item is Map && item['continuationItemRenderer'] is Map) {
-            final tok = item['continuationItemRenderer']?['continuationEndpoint']
-                ?['continuationCommand']?['token'] as String?;
-            if (tok != null && tok.isNotEmpty) return tok;
-          }
-        }
-      }
+      final fromContents = scanItems(node['contents'] as List?);
+      if (fromContents != null) return fromContents;
     }
+    final fromExtra = scanItems(extraContents);
+    if (fromExtra != null) return fromExtra;
     return _continuationToken(node);
   }
 

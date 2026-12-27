@@ -139,156 +139,491 @@ class _TopBar extends StatelessWidget {
   void _showSleepTimerSheet(BuildContext context, PlayerController pc) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    showModalBottomSheet(
+    int selectedHours = 0;
+    int selectedMinutes = 15;
+    bool finishCurrentSong = false;
+    bool fadeOut = true;
+    final hoursCtrl = FixedExtentScrollController(initialItem: selectedHours);
+    final minsCtrl = FixedExtentScrollController(initialItem: selectedMinutes);
+
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: cs.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (sheetCtx) => Theme(
+      builder: (dlgCtx) => Theme(
         data: theme,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(8, 12, 8, bottomInset + 20),
-          child: Obx(() {
-            final end = pc.sleepTimerEnd.value;
-            final bar = pc.progressBarState.value;
-            final remaining = bar.total - bar.current;
-            final canEndOfTrack = remaining > Duration.zero;
-            const presets = [
-              (label: '15 minutes', duration: Duration(minutes: 15)),
-              (label: '30 minutes', duration: Duration(minutes: 30)),
-              (label: '45 minutes', duration: Duration(minutes: 45)),
-              (label: '60 minutes', duration: Duration(minutes: 60)),
-            ];
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SheetHandle(),
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Sleep timer',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: cs.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
+        child: StatefulBuilder(
+          builder: (dlgCtx, setState) => Dialog(
+            backgroundColor: cs.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+              child: Obx(() {
+                final end = pc.sleepTimerEnd.value;
+                final bar = pc.progressBarState.value;
+                final remaining = bar.total - bar.current;
+                final canEndOfTrack = remaining > Duration.zero;
+                final queue = pc.audioHandler.queue.value;
+                final curId = pc.currentSong.value?.id;
+                final curIdx = curId == null
+                    ? -1
+                    : queue.indexWhere((m) => m.id == curId);
+                Duration queueRemaining =
+                    remaining > Duration.zero ? remaining : Duration.zero;
+                if (curIdx >= 0) {
+                  for (var i = curIdx + 1; i < queue.length; i++) {
+                    queueRemaining += queue[i].duration ?? Duration.zero;
+                  }
+                }
+                final canEndOfQueue = queueRemaining > Duration.zero;
+                final totalDuration = Duration(
+                  hours: selectedHours,
+                  minutes: selectedMinutes,
+                );
+                final canStart = totalDuration > Duration.zero;
+
+                Widget buildWheel({
+                  required FixedExtentScrollController controller,
+                  required int count,
+                  required int currentValue,
+                  required ValueChanged<int> onChanged,
+                }) {
+                  return Container(
+                    height: 128,
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListWheelScrollView.useDelegate(
+                      controller: controller,
+                      itemExtent: 56,
+                      physics: const FixedExtentScrollPhysics(),
+                      perspective: 0.002,
+                      diameterRatio: 1.8,
+                      onSelectedItemChanged: (v) {
+                        AppHaptics.selection();
+                        onChanged(v);
+                      },
+                      childDelegate: ListWheelChildLoopingListDelegate(
+                        children: List.generate(count, (i) {
+                          final isSelected = i == currentValue;
+                          return Center(
+                            child: Text(
+                              i.toString().padLeft(2, '0'),
+                              style: theme.textTheme.displayMedium?.copyWith(
+                                color: isSelected
+                                    ? cs.onSurface
+                                    : cs.onSurfaceVariant
+                                        .withValues(alpha: 0.55),
+                                fontWeight: isSelected
+                                    ? FontWeight.w500
+                                    : FontWeight.w400,
+                                fontSize: isSelected ? 46 : 38,
+                                height: 1.0,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  );
+                }
+
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.bedtime_outlined, color: cs.onSurface, size: 28),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Sleep timer',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: cs.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (end != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Pauses in ${_formatSleepRemaining(end)}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: cs.primary,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (end != null)
-                        Text(
-                          _formatSleepRemaining(end),
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: cs.primary,
-                          ),
-                        ),
                     ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Fades out over the last 30 seconds before pausing.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
+                    const SizedBox(height: 18),
+                    // HH : MM dual scroll wheel picker
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildWheel(
+                            controller: hoursCtrl,
+                            count: 24,
+                            currentValue: selectedHours,
+                            onChanged: (v) =>
+                                setState(() => selectedHours = v),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            ':',
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              color: cs.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: buildWheel(
+                            controller: minsCtrl,
+                            count: 60,
+                            currentValue: selectedMinutes,
+                            onChanged: (v) =>
+                                setState(() => selectedMinutes = v),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    // Connected pill quick buttons: End of song | End of queue
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'End of song',
+                            child: Material(
+                              color: canEndOfTrack
+                                  ? cs.surfaceContainer
+                                  : cs.surfaceContainerLowest,
+                              borderRadius: const BorderRadius.horizontal(
+                                left: Radius.circular(999),
+                                right: Radius.circular(6),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: canEndOfTrack
+                                    ? () {
+                                        AppHaptics.light();
+                                        pc.setSleepTimer(remaining);
+                                        Navigator.pop(dlgCtx);
+                                        Get.snackbar(
+                                          'Sleep timer',
+                                          'Playback will pause at end of song',
+                                          snackPosition: SnackPosition.BOTTOM,
+                                          backgroundColor:
+                                              cs.surfaceContainerHigh,
+                                          colorText: cs.onSurface,
+                                        );
+                                      }
+                                    : null,
+                                child: SizedBox(
+                                  height: 44,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.music_note_rounded,
+                                            size: 17,
+                                            color: canEndOfTrack
+                                                ? cs.onSurface
+                                                : cs.onSurfaceVariant),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            'End of song',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.labelLarge
+                                                ?.copyWith(
+                                              color: canEndOfTrack
+                                                  ? cs.onSurface
+                                                  : cs.onSurfaceVariant,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'End of queue',
+                            child: Material(
+                              color: canEndOfQueue
+                                  ? cs.surfaceContainer
+                                  : cs.surfaceContainerLowest,
+                              borderRadius: const BorderRadius.horizontal(
+                                left: Radius.circular(6),
+                                right: Radius.circular(999),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: canEndOfQueue
+                                    ? () {
+                                        AppHaptics.light();
+                                        pc.setSleepTimer(queueRemaining);
+                                        Navigator.pop(dlgCtx);
+                                        Get.snackbar(
+                                          'Sleep timer',
+                                          'Playback will pause at end of queue',
+                                          snackPosition: SnackPosition.BOTTOM,
+                                          backgroundColor:
+                                              cs.surfaceContainerHigh,
+                                          colorText: cs.onSurface,
+                                        );
+                                      }
+                                    : null,
+                                child: SizedBox(
+                                  height: 44,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.queue_music_rounded,
+                                            size: 17,
+                                            color: canEndOfQueue
+                                                ? cs.onSurface
+                                                : cs.onSurfaceVariant),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            'End of queue',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.labelLarge
+                                                ?.copyWith(
+                                              color: canEndOfQueue
+                                                  ? cs.onSurface
+                                                  : cs.onSurfaceVariant,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    // Stacked rounded dark checkbox option cards
+                    Material(
+                      color: cs.surfaceContainerLowest,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(20),
+                        bottom: Radius.circular(6),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          AppHaptics.selection();
+                          setState(
+                              () => finishCurrentSong = !finishCurrentSong);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Finish current song',
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        color: cs.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Keep playing until the final song ends',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Checkbox(
+                                value: finishCurrentSong,
+                                onChanged: (v) {
+                                  AppHaptics.selection();
+                                  setState(
+                                      () => finishCurrentSong = v ?? false);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final p in presets)
-                  ListTile(
-                    leading: Icon(Icons.timer_outlined, color: cs.onSurface),
-                    title: Text(p.label,
-                        style: theme.textTheme.bodyLarge
-                            ?.copyWith(color: cs.onSurface)),
-                    onTap: () {
-                      pc.setSleepTimer(p.duration);
-                      Navigator.pop(sheetCtx);
-                      Get.snackbar('Sleep timer',
-                          'Playback will pause in ${p.label}',
-                          snackPosition: SnackPosition.BOTTOM,
-                          backgroundColor: cs.surfaceContainerHigh,
-                          colorText: cs.onSurface);
-                    },
-                  ),
-                ListTile(
-                  enabled: canEndOfTrack,
-                  leading: Icon(
-                    Icons.skip_next_rounded,
-                    color: canEndOfTrack
-                        ? cs.onSurface
-                        : cs.onSurfaceVariant.withValues(alpha: 0.45),
-                  ),
-                  title: Text(
-                    'End of track',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: canEndOfTrack
-                          ? cs.onSurface
-                          : cs.onSurfaceVariant.withValues(alpha: 0.45),
+                    const SizedBox(height: 3),
+                    Material(
+                      color: cs.surfaceContainerLowest,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(6),
+                        bottom: Radius.circular(20),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          AppHaptics.selection();
+                          setState(() => fadeOut = !fadeOut);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Fade out',
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        color: cs.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Lower the volume over the last 30 seconds',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Checkbox(
+                                value: fadeOut,
+                                onChanged: (v) {
+                                  AppHaptics.selection();
+                                  setState(() => fadeOut = v ?? true);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  trailing: canEndOfTrack
-                      ? Text(
-                          fmtDuration(remaining),
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        )
-                      : null,
-                  onTap: canEndOfTrack
-                      ? () {
-                          pc.setSleepTimer(remaining);
-                          Navigator.pop(sheetCtx);
-                          Get.snackbar('Sleep timer',
-                              'Playback will pause at end of track',
-                              snackPosition: SnackPosition.BOTTOM,
-                              backgroundColor: cs.surfaceContainerHigh,
-                              colorText: cs.onSurface);
-                        }
-                      : null,
-                ),
-                ListTile(
-                  leading: Icon(Icons.tune_rounded, color: cs.onSurface),
-                  title: Text(
-                    'Custom duration…',
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: cs.onSurface),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    _showCustomSleepDialog(context, pc);
-                  },
-                ),
-                if (end != null)
-                  ListTile(
-                    leading: Icon(Icons.timer_off_outlined, color: cs.error),
-                    title: Text(
-                      'Turn off timer',
-                      style: theme.textTheme.bodyLarge
-                          ?.copyWith(color: cs.error),
+                    const SizedBox(height: 18),
+                    // Bottom actions: tonal Reset pill | Cancel | Start
+                    Row(
+                      children: [
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            shape: const StadiumBorder(),
+                            backgroundColor: end != null
+                                ? cs.surfaceContainerHigh
+                                : cs.surfaceContainerLowest,
+                            foregroundColor: end != null
+                                ? cs.onSurface
+                                : cs.onSurfaceVariant,
+                          ),
+                          onPressed: end != null
+                              ? () {
+                                  AppHaptics.light();
+                                  pc.cancelSleepTimer();
+                                  Navigator.pop(dlgCtx);
+                                  Get.snackbar(
+                                    'Sleep timer',
+                                    'Sleep timer turned off',
+                                    snackPosition: SnackPosition.BOTTOM,
+                                    backgroundColor: cs.surfaceContainerHigh,
+                                    colorText: cs.onSurface,
+                                  );
+                                }
+                              : null,
+                          child: const Text('Reset'),
+                        ),
+                        const Spacer(),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () {
+                            AppHaptics.light();
+                            Navigator.pop(dlgCtx);
+                          },
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            shape: const StadiumBorder(),
+                            backgroundColor: cs.primary,
+                            foregroundColor: cs.onPrimary,
+                          ),
+                          onPressed: canStart
+                              ? () {
+                                  AppHaptics.light();
+                                  final target =
+                                      finishCurrentSong && canEndOfTrack
+                                          ? totalDuration + remaining
+                                          : totalDuration;
+                                  pc.setSleepTimer(target);
+                                  Navigator.pop(dlgCtx);
+                                  final mins = target.inMinutes;
+                                  Get.snackbar(
+                                    'Sleep timer',
+                                    'Playback will pause in $mins min',
+                                    snackPosition: SnackPosition.BOTTOM,
+                                    backgroundColor: cs.surfaceContainerHigh,
+                                    colorText: cs.onSurface,
+                                  );
+                                }
+                              : null,
+                          child: const Text('Start'),
+                        ),
+                      ],
                     ),
-                    onTap: () {
-                      pc.cancelSleepTimer();
-                      Navigator.pop(sheetCtx);
-                      Get.snackbar('Sleep timer', 'Sleep timer turned off',
-                          snackPosition: SnackPosition.BOTTOM,
-                          backgroundColor: cs.surfaceContainerHigh,
-                          colorText: cs.onSurface);
-                    },
-                  ),
-              ],
-            );
-          }),
+                  ],
+                );
+              }),
+            ),
+          ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      hoursCtrl.dispose();
+      minsCtrl.dispose();
+    });
   }
 
   String _formatSleepRemaining(DateTime end) {
@@ -296,68 +631,6 @@ class _TopBar extends StatelessWidget {
     if (diff.isNegative || diff.inSeconds < 60) return '<1 min';
     final mins = (diff.inSeconds / 60).ceil();
     return '$mins min';
-  }
-
-  void _showCustomSleepDialog(BuildContext context, PlayerController pc) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    var minutes = 20.0;
-    showDialog<void>(
-      context: context,
-      builder: (dlgCtx) => StatefulBuilder(
-        builder: (dlgCtx, setState) => AlertDialog(
-          backgroundColor: cs.surfaceContainerHigh,
-          title: Text('Custom sleep timer',
-              style: theme.textTheme.titleMedium?.copyWith(
-                  color: cs.onSurface, fontWeight: FontWeight.w700)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${minutes.round()} minutes',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                    color: cs.primary, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Slider(
-                value: minutes,
-                min: 5,
-                max: 240,
-                divisions: 47,
-                label: '${minutes.round()}m',
-                onChanged: (v) => setState(() => minutes = v),
-              ),
-              Text(
-                'Fades out over the last 30 seconds.',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dlgCtx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final m = minutes.round();
-                pc.setSleepTimer(Duration(minutes: m));
-                Navigator.pop(dlgCtx);
-                Get.snackbar(
-                  'Sleep timer',
-                  'Playback will pause in $m minutes',
-                  snackPosition: SnackPosition.BOTTOM,
-                  backgroundColor: cs.surfaceContainerHigh,
-                  colorText: cs.onSurface,
-                );
-              },
-              child: const Text('Start'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _showSpeedSheet(BuildContext context, PlayerController pc) {
@@ -529,15 +802,16 @@ class _TopBar extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: cs.surfaceContainerLow,
+      backgroundColor: cs.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) => Theme(
         data: theme,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(4, 12, 4, bottomInset + 16),
-          child: Column(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(4, 12, 4, bottomInset + 16),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const SheetHandle(),
@@ -639,247 +913,498 @@ class _TopBar extends StatelessWidget {
                 endIndent: 16,
                 color: cs.outlineVariant.withValues(alpha: 0.30),
               ),
-              const SizedBox(height: 6),
-              ListTile(
-                visualDensity: const VisualDensity(vertical: -1),
-                leading: Icon(Icons.playlist_add_rounded, color: cs.onSurface),
-                title: Text('Add to playlist',
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: cs.onSurface, fontSize: 15)),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  final song = pc.currentSong.value;
-                  if (song != null) showAddToPlaylistSheet(context, song);
-                },
-              ),
-              Obx(() {
-                final dc = Get.find<DownloadController>();
-                final song = pc.currentSong.value;
-                final id = song?.id ?? '';
-                final done = dc.isDownloaded(id);
-                final busy = dc.isDownloading(id);
-                return ListTile(
-                  visualDensity: const VisualDensity(vertical: -1),
-                  leading: Icon(
-                    done ? Icons.download_done_rounded : Icons.download_rounded,
-                    color: done ? cs.primary : cs.onSurface,
+              const SizedBox(height: 10),
+              // ── Volume slider card ────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  title: Text(
-                      done
-                          ? 'Downloaded'
-                          : busy
-                              ? 'Downloading…'
-                              : 'Download',
-                      style: theme.textTheme.bodyLarge
-                          ?.copyWith(color: cs.onSurface, fontSize: 15)),
-                  trailing: busy
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: cs.onSurface))
-                      : (done
-                          ? Text('Tap to remove',
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: cs.onSurfaceVariant))
-                          : null),
-                  onTap: () async {
-                    if (song == null) return;
-                    final track = LibraryTrack(
-                      videoId: song.id,
-                      title: song.title,
-                      artist: song.artist ?? '',
-                      thumbnail: song.artUri?.toString() ?? '',
-                      duration: song.duration != null
-                          ? fmtDuration(song.duration!)
-                          : '',
-                    );
-                    if (done) {
-                      final confirmed = await showDialog<bool>(
-                        context: sheetCtx,
-                        builder: (dlgCtx) => Theme(
-                          data: theme,
-                          child: AlertDialog(
-                            title: const Text('Remove download?'),
-                            content: Text(
-                                'Delete "${prettyTitle(song.title)}" from offline downloads?'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dlgCtx, false),
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(dlgCtx, true),
-                                child: const Text('Remove'),
-                              ),
-                            ],
+                  child: Obx(() {
+                    final vol = pc.volume.value.clamp(0.0, 100.0);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Volume',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: cs.onSurface,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      );
-                      if (confirmed == true) {
-                        dc.delete(id);
-                        if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                      }
-                    } else if (!busy) {
-                      Navigator.pop(sheetCtx);
-                      dc.startDownload(track);
-                    }
-                  },
-                );
-              }),
-              ListTile(
-                visualDensity: const VisualDensity(vertical: -1),
-                leading: Icon(Icons.high_quality_rounded, color: cs.onSurface),
-                title: Text('Streaming quality',
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: cs.onSurface, fontSize: 15)),
-                trailing: Obx(() => Text(pc.currentQualityLabel(),
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: cs.onSurfaceVariant))),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _showQualitySheet(context);
-                },
-              ),
-              Obx(() {
-                final s = pc.playbackSpeed.value;
-                final label = s == s.roundToDouble()
-                    ? '${s.toStringAsFixed(0)}.0x'
-                    : '${s}x';
-                return ListTile(
-                  visualDensity: const VisualDensity(vertical: -1),
-                  leading: Icon(Icons.speed_rounded, color: cs.onSurface),
-                  title: Text('Playback speed',
-                      style: theme.textTheme.bodyLarge
-                          ?.copyWith(color: cs.onSurface, fontSize: 15)),
-                  trailing: Text(label,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: cs.onSurfaceVariant)),
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    _showSpeedSheet(context, pc);
-                  },
-                );
-              }),
-              ListTile(
-                visualDensity: const VisualDensity(vertical: -1),
-                leading: Icon(Icons.share_rounded, color: cs.onSurface),
-                title: Text('Share',
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: cs.onSurface, fontSize: 15)),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  final song = pc.currentSong.value;
-                  if (song != null) {
-                    ShareHelper.shareSong(
-                      videoId: song.id,
-                      title: song.title,
-                      artist: song.artist,
-                    );
-                  }
-                },
-              ),
-              ListTile(
-                visualDensity: const VisualDensity(vertical: -1),
-                leading: Icon(Icons.info_outline_rounded, color: cs.onSurface),
-                title: Text('Song info',
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: cs.onSurface, fontSize: 15)),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _showSongInfoSheet(context, pc);
-                },
-              ),
-              Obx(() {
-                final end = pc.sleepTimerEnd.value;
-                final active = end != null;
-                return ListTile(
-                  visualDensity: const VisualDensity(vertical: -1),
-                  leading: Icon(
-                    active ? Icons.timer_rounded : Icons.timer_outlined,
-                    color: active ? cs.primary : cs.onSurface,
-                  ),
-                  title: Text(
-                    'Sleep timer',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: active ? cs.primary : cs.onSurface,
-                      fontSize: 15,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                  trailing: Text(
-                    active ? _formatSleepRemaining(end) : 'Off',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: active ? cs.primary : cs.onSurfaceVariant,
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    _showSleepTimerSheet(context, pc);
-                  },
-                );
-              }),
-              StreamBuilder<List<MediaItem>>(
-                stream: pc.audioHandler.queue,
-                initialData: pc.audioHandler.queue.value,
-                builder: (_, snap) {
-                  final canClear = (snap.data ?? const <MediaItem>[]).length > 1;
-                  return ListTile(
-                    visualDensity: const VisualDensity(vertical: -1),
-                    enabled: canClear,
-                    leading: Icon(
-                      Icons.playlist_remove_rounded,
-                      color: canClear
-                          ? cs.onSurface
-                          : cs.onSurfaceVariant.withValues(alpha: 0.45),
-                    ),
-                    title: Text(
-                      'Clear queue',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 15,
-                        color: canClear
-                            ? cs.onSurface
-                            : cs.onSurfaceVariant.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    onTap: canClear
-                        ? () async {
-                            final confirmed = await showDialog<bool>(
-                              context: sheetCtx,
-                              builder: (dlgCtx) => Theme(
-                                data: theme,
-                                child: AlertDialog(
-                                  title: const Text('Clear queue?'),
-                                  content: const Text(
-                                      'Removes upcoming songs while keeping the current track playing.'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(dlgCtx, false),
-                                      child: const Text('Cancel'),
-                                    ),
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(dlgCtx, true),
-                                      child: const Text('Clear'),
-                                    ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 12,
+                                ),
+                                child: Slider(
+                                  year2023: false,
+                                  min: 0,
+                                  max: 100,
+                                  value: vol,
+                                  onChanged: pc.setVolume,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 42,
+                              child: Text(
+                                '${vol.round()}%',
+                                textAlign: TextAlign.end,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
                                   ],
                                 ),
                               ),
-                            );
-                            if (confirmed == true) {
-                              pc.clearQueue();
-                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  }),
+                ),
+              ),
+              const SizedBox(height: 10),
+              // ── Connected 3-action quick grid ─────────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(18),
+                          right: Radius.circular(6),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            final song = pc.currentSong.value;
+                            if (song != null) {
+                              showAddToPlaylistSheet(context, song);
                             }
-                          }
-                        : null,
-                  );
-                },
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 6,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.playlist_add_rounded,
+                                    color: cs.onSurface, size: 22),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Add to playlist',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: cs.onSurface,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(6),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            _showQualitySheet(context);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 6,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.high_quality_rounded,
+                                    color: cs.onSurface, size: 22),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Quality',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: cs.onSurface,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(6),
+                          right: Radius.circular(18),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            final song = pc.currentSong.value;
+                            if (song != null) {
+                              ShareHelper.shareSong(
+                                videoId: song.id,
+                                title: song.title,
+                                artist: song.artist,
+                              );
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 6,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.share_rounded,
+                                    color: cs.onSurface, size: 22),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Share',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: cs.onSurface,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              // ── Grouped card 1: View artist · Song details ────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  children: [
+                    Obx(() {
+                      final song = pc.currentSong.value;
+                      final artist = prettyTitle(
+                        YtMusicService.cleanArtistLabel(song?.artist ?? ''),
+                      );
+                      final primary = artist.split(',').first.trim();
+                      return Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(20),
+                          bottom: Radius.circular(6),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          enabled: primary.isNotEmpty,
+                          leading: Icon(Icons.person_outline_rounded,
+                              color: cs.onSurface),
+                          title: Text('View artist',
+                              style: theme.textTheme.bodyLarge
+                                  ?.copyWith(color: cs.onSurface, fontSize: 15)),
+                          subtitle: primary.isNotEmpty
+                              ? Text(primary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant))
+                              : null,
+                          onTap: primary.isNotEmpty
+                              ? () {
+                                  Navigator.pop(sheetCtx);
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => ArtistScreen(name: primary),
+                                    ),
+                                  );
+                                }
+                              : null,
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 2),
+                    Material(
+                      color: cs.surfaceContainerLow,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(6),
+                        bottom: Radius.circular(20),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(Icons.info_outline_rounded,
+                            color: cs.onSurface),
+                        title: Text('Song details',
+                            style: theme.textTheme.bodyLarge
+                                ?.copyWith(color: cs.onSurface, fontSize: 15)),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          _showSongInfoSheet(context, pc);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              // ── Grouped card 2: Download · Speed · Sleep · Clear queue ─
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  children: [
+                    Obx(() {
+                      final dc = Get.find<DownloadController>();
+                      final song = pc.currentSong.value;
+                      final id = song?.id ?? '';
+                      final done = dc.isDownloaded(id);
+                      final busy = dc.isDownloading(id);
+                      return Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(20),
+                          bottom: Radius.circular(6),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: Icon(
+                            done
+                                ? Icons.download_done_rounded
+                                : Icons.download_rounded,
+                            color: done ? cs.primary : cs.onSurface,
+                          ),
+                          title: Text(
+                              done
+                                  ? 'Downloaded'
+                                  : busy
+                                      ? 'Downloading…'
+                                      : 'Download',
+                              style: theme.textTheme.bodyLarge
+                                  ?.copyWith(color: cs.onSurface, fontSize: 15)),
+                          trailing: busy
+                              ? EmberLoadingIndicator(
+                                  size: 22, color: cs.onSurface)
+                              : (done
+                                  ? Text('Tap to remove',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                          color: cs.onSurfaceVariant))
+                                  : null),
+                          onTap: () async {
+                            if (song == null) return;
+                            final track = LibraryTrack(
+                              videoId: song.id,
+                              title: song.title,
+                              artist: song.artist ?? '',
+                              thumbnail: song.artUri?.toString() ?? '',
+                              duration: song.duration != null
+                                  ? fmtDuration(song.duration!)
+                                  : '',
+                            );
+                            if (done) {
+                              final confirmed = await showDialog<bool>(
+                                context: sheetCtx,
+                                builder: (dlgCtx) => Theme(
+                                  data: theme,
+                                  child: AlertDialog(
+                                    title: const Text('Remove download?'),
+                                    content: Text(
+                                        'Delete "${prettyTitle(song.title)}" from offline downloads?'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dlgCtx, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dlgCtx, true),
+                                        child: const Text('Remove'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                              if (confirmed == true) {
+                                dc.delete(id);
+                                if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                              }
+                            } else if (!busy) {
+                              Navigator.pop(sheetCtx);
+                              dc.startDownload(track);
+                            }
+                          },
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 2),
+                    Obx(() {
+                      final s = pc.playbackSpeed.value;
+                      final label = s == s.roundToDouble()
+                          ? '${s.toStringAsFixed(0)}.0x'
+                          : '${s}x';
+                      return Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(6),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: Icon(Icons.speed_rounded, color: cs.onSurface),
+                          title: Text('Playback speed',
+                              style: theme.textTheme.bodyLarge
+                                  ?.copyWith(color: cs.onSurface, fontSize: 15)),
+                          trailing: Text(label,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant)),
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            _showSpeedSheet(context, pc);
+                          },
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 2),
+                    Obx(() {
+                      final end = pc.sleepTimerEnd.value;
+                      final active = end != null;
+                      return Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(6),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: Icon(
+                            active
+                                ? Icons.bedtime_rounded
+                                : Icons.bedtime_outlined,
+                            color: active ? cs.primary : cs.onSurface,
+                          ),
+                          title: Text(
+                            'Sleep timer',
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: active ? cs.primary : cs.onSurface,
+                              fontSize: 15,
+                              fontWeight:
+                                  active ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                          ),
+                          trailing: Text(
+                            active ? _formatSleepRemaining(end) : 'Off',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: active ? cs.primary : cs.onSurfaceVariant,
+                            ),
+                          ),
+                          onTap: () {
+                            Navigator.pop(sheetCtx);
+                            _showSleepTimerSheet(context, pc);
+                          },
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 2),
+                    StreamBuilder<List<MediaItem>>(
+                      stream: pc.audioHandler.queue,
+                      initialData: pc.audioHandler.queue.value,
+                      builder: (_, snap) {
+                        final canClear =
+                            (snap.data ?? const <MediaItem>[]).length > 1;
+                        return Material(
+                          color: cs.surfaceContainerLow,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(6),
+                            bottom: Radius.circular(20),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            enabled: canClear,
+                            leading: Icon(
+                              Icons.playlist_remove_rounded,
+                              color: canClear
+                                  ? cs.onSurface
+                                  : cs.onSurfaceVariant.withValues(alpha: 0.45),
+                            ),
+                            title: Text(
+                              'Clear queue',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontSize: 15,
+                                color: canClear
+                                    ? cs.onSurface
+                                    : cs.onSurfaceVariant
+                                        .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            onTap: canClear
+                                ? () async {
+                                    final confirmed = await showDialog<bool>(
+                                      context: sheetCtx,
+                                      builder: (dlgCtx) => Theme(
+                                        data: theme,
+                                        child: AlertDialog(
+                                          title: const Text('Clear queue?'),
+                                          content: const Text(
+                                              'Removes upcoming songs while keeping the current track playing.'),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(dlgCtx, false),
+                                              child: const Text('Cancel'),
+                                            ),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(dlgCtx, true),
+                                              child: const Text('Clear'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                    if (confirmed == true) {
+                                      pc.clearQueue();
+                                      if (sheetCtx.mounted) {
+                                        Navigator.pop(sheetCtx);
+                                      }
+                                    }
+                                  }
+                                : null,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
+    ),
     );
   }
 }

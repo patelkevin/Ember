@@ -218,11 +218,18 @@ class AppM3Theme {
     return baseTheme.copyWith(
       textTheme: expressiveText,
       scaffoldBackgroundColor: scheme.surface,
-      splashFactory: InkRipple.splashFactory,
+      splashFactory: InkSparkle.splashFactory,
       splashColor: scheme.onSurface.withValues(alpha: 0.08),
       highlightColor: scheme.onSurface.withValues(alpha: 0.04),
       hoverColor: scheme.onSurface.withValues(alpha: 0.04),
       focusColor: scheme.onSurface.withValues(alpha: 0.06),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        year2023: false,
+        color: scheme.primary,
+        linearTrackColor: scheme.secondaryContainer,
+        circularTrackColor: scheme.secondaryContainer,
+        stopIndicatorColor: scheme.primary,
+      ),
       sliderTheme: const SliderThemeData(
         trackShape: RoundedRectSliderTrackShape(),
       ),

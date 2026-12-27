@@ -7,6 +7,7 @@
 // loading state. Playback is delegated to PlayerController (no logic here).
 
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/player_controller.dart';
@@ -128,7 +129,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
-                    child: CircularProgressIndicator(color: cs.primary)),
+                    child: EmberLoadingIndicator(
+                        size: 48, contained: true, color: cs.primary)),
               )
             else if (_failed)
               SliverFillRemaining(

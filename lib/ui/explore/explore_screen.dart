@@ -7,6 +7,7 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/player_controller.dart';
@@ -252,9 +253,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
-              color: cs.primary,
-              backgroundColor: cs.surfaceContainer,
+            child: EmberRefreshIndicator(
               onRefresh: () => _load(forceRefresh: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ember/controllers/player_controller.dart';
 import 'package:ember/ui/now_playing/now_playing_screen.dart';
 import 'package:ember/ui/theme/app_m3_theme.dart';
+import 'package:ember/ui/widgets/ember_loading_indicator.dart';
 
 void main() {
   group('NowPlayingPlayButton', () {
@@ -63,7 +64,7 @@ void main() {
       // Loading state shows spinner and does not fire onTap.
       await tester.pumpWidget(wrap(PlayButtonState.loading));
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(EmberLoadingIndicator), findsOneWidget);
       await tester.tap(find.byType(NowPlayingPlayButton));
       expect(tapped, 1);
     });

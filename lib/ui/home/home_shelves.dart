@@ -1,17 +1,151 @@
 part of 'home_screen.dart';
 
-// ── 4-row Horizontal Song Columns ("Recents", "Your Top Songs") ──────────────
+// ── Shared Home Section Header ("Title" + pill ">") ──────────────────────────
 
-class _SongColumnsShelf extends StatelessWidget {
+class _HomeSectionHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onMore;
+
+  const _HomeSectionHeader({
+    required this.title,
+    this.subtitle,
+    this.onMore,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenMargin,
+        0,
+        AppSpacing.screenMargin,
+        12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (onMore != null) ...[
+            const SizedBox(width: 12),
+            Material(
+              color: cs.secondary,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  AppHaptics.selection();
+                  onMore!();
+                },
+                child: SizedBox(
+                  width: 44,
+                  height: 32,
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: cs.onSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ── Subtle right-edge fade for horizontal carousels ──────────────────────────
+
+class _HorizontalEdgeFade extends StatelessWidget {
+  final Widget child;
+  const _HorizontalEdgeFade({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => const LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [Colors.white, Colors.white, Colors.transparent],
+        stops: [0.0, 0.88, 1.0],
+      ).createShader(bounds),
+      child: child,
+    );
+  }
+}
+
+// ── 4-row Horizontal Song Columns ("Song mixes", "Covers and remixes") ───────
+
+class _SongColumnsShelf extends StatefulWidget {
   final String title;
   final List<RecommendedTrack> tracks;
   const _SongColumnsShelf({required this.title, required this.tracks});
+
+  @override
+  State<_SongColumnsShelf> createState() => _SongColumnsShelfState();
+}
+
+class _SongColumnsShelfState extends State<_SongColumnsShelf> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _advance(double step) {
+    if (!_scroll.hasClients) return;
+    final max = _scroll.position.maxScrollExtent;
+    if (max <= 0) return;
+    final target = _scroll.offset >= max - 8
+        ? 0.0
+        : (_scroll.offset + step).clamp(0.0, max);
+    _scroll.animateTo(
+      target,
+      duration: AppMotion.standard,
+      curve: AppMotion.emphasizedDecelerate,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final pc = Get.find<PlayerController>();
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final tracks = widget.tracks;
     final colCount = (tracks.length / 4).ceil();
     final rowsPerCol = tracks.length.clamp(1, 4);
     final colWidth = (MediaQuery.sizeOf(context).width - 64).clamp(240.0, 360.0);
@@ -23,10 +157,15 @@ class _SongColumnsShelf extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader(title: title),
+          _HomeSectionHeader(
+            title: widget.title,
+            onMore: colCount > 1 ? () => _advance(colWidth + 8) : null,
+          ),
           SizedBox(
             height: rowHeight * rowsPerCol,
             child: ListView.separated(
+              controller: _scroll,
+              physics: const BouncingScrollPhysics(),
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.screenMargin - 12),
@@ -44,75 +183,87 @@ class _SongColumnsShelf extends StatelessWidget {
                           height: rowHeight,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Material(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(16),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () => pc.playAllMedia(
-                                  tracks.map((t) => t.toMediaItem()).toList(),
-                                  startIndex: i,
-                                ),
-                                onLongPress: () =>
-                                    _openTrackActions(context, tracks[i]),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 8),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      ArtImage(
-                                        url: sizedThumb(tracks[i].thumbnail,
-                                            ThumbnailSize.tile),
-                                        size: 48,
-                                        radius: AppRadius.sm,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              prettyTitle(tracks[i].title),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.bodyLarge
-                                                  ?.copyWith(
-                                                fontWeight: FontWeight.w500,
-                                                color: cs.onSurface,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              prettyTitle(tracks[i].artist),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                color: cs.onSurfaceVariant,
-                                              ),
-                                            ),
-                                          ],
+                            child: Obx(() {
+                              final t = tracks[i];
+                              final isCurrent =
+                                  pc.currentSong.value?.id == t.videoId;
+                              final meta = t.duration.isNotEmpty
+                                  ? '${prettyTitle(t.artist)} · ${t.duration}'
+                                  : prettyTitle(t.artist);
+                              return Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(14),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => pc.playAllMedia(
+                                    tracks.map((x) => x.toMediaItem()).toList(),
+                                    startIndex: i,
+                                  ),
+                                  onLongPress: () =>
+                                      _openTrackActions(context, t),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        ArtImage(
+                                          url: sizedThumb(
+                                              t.thumbnail, ThumbnailSize.tile),
+                                          size: 48,
+                                          radius: 10,
                                         ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Track options',
-                                        icon: Icon(Icons.more_vert_rounded,
-                                            color: cs.onSurfaceVariant,
-                                            size: 20),
-                                        onPressed: () => _openTrackActions(
-                                            context, tracks[i]),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                prettyTitle(t.title),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme
+                                                    .textTheme.bodyLarge
+                                                    ?.copyWith(
+                                                  fontWeight: isCurrent
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: cs.onSurface,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                meta,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme
+                                                    .textTheme.bodyMedium
+                                                    ?.copyWith(
+                                                  color: cs.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Track options',
+                                          icon: Icon(Icons.more_vert_rounded,
+                                              color: cs.onSurfaceVariant,
+                                              size: 20),
+                                          onPressed: () =>
+                                              _openTrackActions(context, t),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            }),
                           ),
                         ),
                     ],
@@ -149,7 +300,7 @@ class _TrackShelf extends StatelessWidget {
     required this.title,
     required this.tracks,
     this.subtitle,
-    this.cardSize = 140,
+    this.cardSize = 148,
   });
 
   @override
@@ -194,45 +345,45 @@ class _PlaylistsRow extends StatelessWidget {
     if (playlists.isEmpty) return const SizedBox.shrink();
     return _Carousel(
       title: 'Your playlists',
-      cardSize: 152,
+      cardSize: 148,
       children: playlists.map((pl) {
         return SizedBox(
-          width: 152,
+          width: 148,
           child: Pressable(
             pressedScale: 0.96,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => PlaylistDetailScreen(playlistId: pl.id))),
             child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 152,
-                    height: 152,
-                    child: PlaylistMosaic(playlist: pl),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 148,
+                  height: 148,
+                  child: PlaylistMosaic(playlist: pl),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  prettyTitle(pl.name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.w500,
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    prettyTitle(pl.name),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: cs.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${pl.tracks.length} ${pl.tracks.length == 1 ? 'song' : 'songs'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${pl.tracks.length} ${pl.tracks.length == 1 ? 'song' : 'songs'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          );
+          ),
+        );
       }).toList(),
     );
   }
@@ -301,7 +452,7 @@ void _showMixActions(BuildContext context, Mix mix) {
   );
 }
 
-class _Carousel extends StatelessWidget {
+class _Carousel extends StatefulWidget {
   final String title;
   final String? subtitle;
   final List<Widget> children;
@@ -310,8 +461,36 @@ class _Carousel extends StatelessWidget {
     required this.title,
     required this.children,
     this.subtitle,
-    this.cardSize = 140,
+    this.cardSize = 148,
   });
+
+  @override
+  State<_Carousel> createState() => _CarouselState();
+}
+
+class _CarouselState extends State<_Carousel> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _advance() {
+    if (!_scroll.hasClients) return;
+    final max = _scroll.position.maxScrollExtent;
+    if (max <= 0) return;
+    final step = (widget.cardSize + AppSpacing.rowGap) * 2;
+    final target = _scroll.offset >= max - 8
+        ? 0.0
+        : (_scroll.offset + step).clamp(0.0, max);
+    _scroll.animateTo(
+      target,
+      duration: AppMotion.standard,
+      curve: AppMotion.emphasizedDecelerate,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -321,17 +500,25 @@ class _Carousel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader(title: title, subtitle: subtitle),
-          SizedBox(
-            height: cardSize + 16 + 40 * textScale,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.screenMargin),
-              itemCount: children.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(width: AppSpacing.rowGap),
-              itemBuilder: (_, i) => children[i],
+          _HomeSectionHeader(
+            title: widget.title,
+            subtitle: widget.subtitle,
+            onMore: widget.children.length > 2 ? _advance : null,
+          ),
+          _HorizontalEdgeFade(
+            child: SizedBox(
+              height: widget.cardSize + 16 + 40 * textScale,
+              child: ListView.separated(
+                controller: _scroll,
+                physics: const BouncingScrollPhysics(),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screenMargin),
+                itemCount: widget.children.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(width: AppSpacing.rowGap),
+                itemBuilder: (_, i) => widget.children[i],
+              ),
             ),
           ),
         ],

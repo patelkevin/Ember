@@ -10,7 +10,6 @@ import 'package:get/get.dart';
 
 import '../../controllers/update_controller.dart';
 import '../../models/github_release.dart';
-import '../app_theme.dart';
 
 /// Shows the update dialog for [rel]. Barrier-dismissible; closing resets the
 /// controller's transient download state.
@@ -29,149 +28,50 @@ class _UpdateDialog extends StatelessWidget {
     final cs = theme.colorScheme;
     final c = UpdateController.to;
     return Dialog(
-      backgroundColor: cs.surfaceContainerHigh,
+      backgroundColor: cs.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
+        constraints: const BoxConstraints(maxWidth: 400),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    child: Icon(Icons.system_update_rounded, color: cs.primary),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Update available',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                                color: cs.onSurface,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 2),
-                        Text('ember ${release.version} is available.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant, fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                ],
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: cs.primary.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.system_update_rounded,
+                    color: cs.primary, size: 28),
               ),
-              const SizedBox(height: 18),
-              _VersionRow(current: c.currentVersion.value, latest: release.version),
-              if (release.publishedAt != null) ...[
-                const SizedBox(height: 6),
-                Text('Released ${_fmtDate(release.publishedAt!)}',
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: cs.onSurfaceVariant)),
-              ],
-              const SizedBox(height: 18),
-              Text("What's new",
-                  style: theme.textTheme.titleSmall?.copyWith(
-                      color: cs.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600)),
+              const SizedBox(height: 16),
+              Text(
+                'Update available',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: cs.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 8),
-              _Notes(body: release.body),
-              const SizedBox(height: 12),
+              Text(
+                'A new version of Ember is ready to install.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
               // Live progress / errors / actions (the footer wraps its own Obx).
               _Footer(c: c, release: release),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  static String _fmtDate(DateTime d) {
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    final local = d.toLocal();
-    return '${local.day} ${months[local.month - 1]} ${local.year}';
-  }
-}
-
-class _VersionRow extends StatelessWidget {
-  final String current;
-  final String latest;
-  const _VersionRow({required this.current, required this.latest});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        _chip(context, current.isEmpty ? '—' : current, muted: true),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Icon(Icons.arrow_forward_rounded,
-              size: 16, color: cs.onSurfaceVariant),
-        ),
-        _chip(context, latest, muted: false),
-      ],
-    );
-  }
-
-  Widget _chip(BuildContext context, String text, {required bool muted}) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: muted
-            ? cs.surfaceContainerHighest
-            : cs.primary.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: muted ? cs.outlineVariant : cs.primary),
-      ),
-      child: Text(text,
-          style: theme.textTheme.labelSmall?.copyWith(
-              color: muted ? cs.onSurfaceVariant : cs.primary,
-              fontWeight: FontWeight.w600)),
-    );
-  }
-}
-
-class _Notes extends StatelessWidget {
-  final String body;
-  const _Notes({required this.body});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final text = body.isEmpty ? 'No release notes provided.' : body;
-    return Container(
-      constraints: const BoxConstraints(maxHeight: 220),
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Scrollbar(
-        child: SingleChildScrollView(
-          child: Text(text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant, fontSize: 13, height: 1.5)),
         ),
       ),
     );
@@ -239,19 +139,23 @@ class _Footer extends StatelessWidget {
                 style: theme.textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant, fontSize: 13)),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
               children: [
                 TextButton(
                     onPressed: () => Get.back(), child: const Text('Later')),
-                const SizedBox(width: 8),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: cs.primary,
+                    foregroundColor: cs.onPrimary,
+                  ),
                   onPressed: () async {
                     await c.openPermissionSettings();
                   },
                   child: const Text('Open settings'),
                 ),
-                const SizedBox(width: 8),
                 FilledButton.tonal(
                   onPressed: c.retryInstall,
                   child: const Text('Retry'),
@@ -297,18 +201,35 @@ class _Actions extends StatelessWidget {
     return Row(
       children: [
         TextButton(
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
           onPressed: () {
             c.ignoreVersion();
             Get.back();
           },
-          child: Text('Skip this version',
-              style: theme.textTheme.labelMedium
+          child: Text('Skip',
+              style: theme.textTheme.labelLarge
                   ?.copyWith(color: cs.onSurfaceVariant)),
         ),
         const Spacer(),
-        TextButton(onPressed: () => Get.back(), child: const Text('Later')),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 42),
+            shape: const StadiumBorder(),
+          ),
+          onPressed: () => Get.back(),
+          child: const Text('Later'),
+        ),
         const SizedBox(width: 8),
         FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 42),
+            shape: const StadiumBorder(),
+            backgroundColor: cs.primary,
+            foregroundColor: cs.onPrimary,
+          ),
           onPressed: () => c.downloadAndInstall(release),
           child: Text(updateLabel),
         ),

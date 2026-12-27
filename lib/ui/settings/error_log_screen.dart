@@ -4,6 +4,7 @@
 // inspect, share (via share_plus), or clear recorded errors.
 
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../services/error_log_service.dart';
@@ -81,7 +82,8 @@ class _ErrorLogScreenState extends State<ErrorLogScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: EmberLoadingIndicator(size: 48, contained: true))
           : _log.trim().isEmpty
               ? const Center(
                   child: EmptyState(

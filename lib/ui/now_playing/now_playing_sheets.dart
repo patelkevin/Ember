@@ -7,54 +7,262 @@ void showQueueSheet(BuildContext context) {
   final theme = Theme.of(context);
   final cs = theme.colorScheme;
   final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+  bool locked = true;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => Theme(
+    builder: (sheetCtx) => Theme(
       data: theme,
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.72,
-        minChildSize: 0.4,
-        maxChildSize: 0.94,
-        builder: (_, scrollCtrl) => Container(
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerLow,
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: SheetHandle(),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screenMargin, 14, AppSpacing.screenMargin - 4, 8),
-                child: Row(
+      child: StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => DraggableScrollableSheet(
+          initialChildSize: 0.78,
+          minChildSize: 0.45,
+          maxChildSize: 0.94,
+          builder: (_, scrollCtrl) => Container(
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                Column(
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Up next',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: cs.onSurface,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 12),
+                      child: SheetHandle(),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenMargin,
+                        14,
+                        AppSpacing.screenMargin,
+                        8,
+                      ),
+                      child: StreamBuilder<List<MediaItem>>(
+                        stream: pc.audioHandler.queue,
+                        initialData: pc.audioHandler.queue.value,
+                        builder: (_, snap) {
+                          final items = snap.data ?? const <MediaItem>[];
+                          final count = items.length;
+                          final totalDur = items.fold<Duration>(
+                            Duration.zero,
+                            (acc, m) => acc + (m.duration ?? Duration.zero),
+                          );
+                          final durText = totalDur > Duration.zero
+                              ? ' · ${fmtDuration(totalDur)}'
+                              : '';
+                          final curTitle =
+                              prettyTitle(pc.currentSong.value?.title ?? '');
+                          return Container(
+                            padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        curTitle.isNotEmpty
+                                            ? curTitle
+                                            : 'Up next',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                          color: cs.onSurface,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$count ${count == 1 ? 'track' : 'tracks'}$durText',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Material(
+                                  color: locked
+                                      ? cs.surfaceContainerHigh
+                                      : cs.primary,
+                                  shape: const CircleBorder(),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () {
+                                      AppHaptics.selection();
+                                      setSheetState(() => locked = !locked);
+                                    },
+                                    child: Tooltip(
+                                      message: locked
+                                          ? 'Unlock to reorder queue'
+                                          : 'Lock queue',
+                                      child: SizedBox(
+                                        width: 44,
+                                        height: 44,
+                                        child: Icon(
+                                          locked
+                                              ? Icons.lock_rounded
+                                              : Icons.lock_open_rounded,
+                                          size: 20,
+                                          color: locked
+                                              ? cs.onSurface
+                                              : cs.onPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
-                    QueueClearButton(pc: pc),
+                    Expanded(
+                      child: QueueView(
+                        controller: scrollCtrl,
+                        bottomPadding: bottomInset + 96,
+                        locked: locked,
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              Expanded(
-                child: QueueView(
-                  controller: scrollCtrl,
-                  bottomPadding: bottomInset + 24,
+                // Floating bottom action capsule + Collapse square button
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: bottomInset + 16,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        height: 54,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: cs.shadow.withValues(alpha: 0.28),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Obx(() {
+                              final active = pc.sleepTimerEnd.value != null;
+                              return IconButton(
+                                tooltip: 'Sleep timer',
+                                isSelected: active,
+                                onPressed: () =>
+                                    _TopBar()._showSleepTimerSheet(context, pc),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: active
+                                      ? cs.primaryContainer
+                                      : Colors.transparent,
+                                ),
+                                icon: Icon(
+                                  active
+                                      ? Icons.bedtime_rounded
+                                      : Icons.bedtime_outlined,
+                                  color: active
+                                      ? cs.onPrimaryContainer
+                                      : cs.onSurface,
+                                ),
+                              );
+                            }),
+                            const SizedBox(width: 4),
+                            Obx(() {
+                              final active = pc.isShuffleEnabled.value;
+                              return IconButton(
+                                tooltip:
+                                    active ? 'Shuffle on' : 'Shuffle off',
+                                isSelected: active,
+                                onPressed: pc.toggleShuffle,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: active
+                                      ? cs.primaryContainer
+                                      : Colors.transparent,
+                                ),
+                                icon: Icon(
+                                  Icons.shuffle_rounded,
+                                  color: active
+                                      ? cs.onPrimaryContainer
+                                      : cs.onSurface,
+                                ),
+                              );
+                            }),
+                            const SizedBox(width: 4),
+                            Obx(() {
+                              final active = pc.isLoopEnabled.value;
+                              return IconButton(
+                                tooltip:
+                                    active ? 'Repeat one on' : 'Repeat off',
+                                isSelected: active,
+                                onPressed: pc.toggleLoop,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: active
+                                      ? cs.primaryContainer
+                                      : Colors.transparent,
+                                ),
+                                icon: Icon(
+                                  active
+                                      ? Icons.repeat_one_rounded
+                                      : Icons.repeat_rounded,
+                                  color: active
+                                      ? cs.onPrimaryContainer
+                                      : cs.onSurface,
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Material(
+                        color: cs.primary,
+                        borderRadius: BorderRadius.circular(18),
+                        elevation: 4,
+                        shadowColor: cs.shadow.withValues(alpha: 0.3),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => Navigator.of(sheetCtx).maybePop(),
+                          child: Tooltip(
+                            message: 'Close queue',
+                            child: SizedBox(
+                              width: 54,
+                              height: 54,
+                              child: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: cs.onPrimary,
+                                size: 28,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/player_controller.dart';
@@ -182,7 +183,7 @@ class SearchScreen extends StatelessWidget {
               EdgeInsets.symmetric(horizontal: 16),
             ),
             elevation: const WidgetStatePropertyAll(0),
-            backgroundColor: WidgetStatePropertyAll(cs.surfaceContainerLow),
+            backgroundColor: WidgetStatePropertyAll(cs.surfaceContainerHigh),
             trailing: [
               Obx(() => sc.query.value.isEmpty
                   ? const SizedBox.shrink()
@@ -257,7 +258,8 @@ class SearchScreen extends StatelessWidget {
               final activeFilter = sc.filter.value;
               if (sc.loading.value && songs.isEmpty && albums.isEmpty) {
                 return Center(
-                    child: CircularProgressIndicator(color: cs.primary));
+                    child: EmberLoadingIndicator(
+                        size: 48, contained: true, color: cs.primary));
               }
 
               if (activeFilter == SearchFilter.artists) {
@@ -514,7 +516,7 @@ class _IdleView extends StatelessWidget {
                             style: Theme.of(context)
                                 .textTheme
                                 .titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w600))),
+                                ?.copyWith(fontWeight: FontWeight.w700))),
                     TextButton(
                       onPressed: pc.clearSearchHistory,
                       style: TextButton.styleFrom(

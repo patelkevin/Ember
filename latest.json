@@ -1,10 +1,10 @@
 {
-    "versionName":  "1.2.1",
-    "versionCode":  12201,
-    "apkUrl":  "https://github.com/patelkevin/Ember/releases/download/v1.2.1/ember-1.2.1-arm64-v8a.apk",
-    "sha256":  "2fd5bb3824998e70d6e69707c1ada729e29dc1a52429dcdb7cad5eb9d4ae3204",
-    "size":  24427726,
-    "minVersionCode":  10000,
-    "releaseNotes":  "Ember 1.2.1: Initial release with hardened security, improved playback and download reliability, safer startup recovery, faster local library scanning, and full backup import/export support.",
-    "publishedAt":  "2026-12-26T10:44:57Z"
+  "versionName": "1.2.2",
+  "versionCode": 12202,
+  "apkUrl": "https://github.com/patelkevin/Ember/releases/download/v1.2.2/ember-1.2.2-arm64-v8a-release.apk",
+  "sha256": "f6ceefe44c1190d00905f43b840ab9e9d0d4e752a5431ffde7e9d60ba6f87b78",
+  "size": 24634916,
+  "minVersionCode": 10000,
+  "releaseNotes": "Ember 1.2.2: Redesigned Now Playing with rounded square artwork and an expressive 5-segment toolbar, new dual-wheel Sleep timer, upgraded Queue sheet with lock/unlock reorder mode and cookie-masked thumbnail, full-bleed centered Lyrics view, custom morphing loading indicator, floating snapping Home header, and continuous Home feed scrolling.",
+  "publishedAt": "2026-12-27T18:54:00Z"
 }

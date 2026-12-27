@@ -6,6 +6,7 @@
 // so startup stays fast.
 
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/player_controller.dart';
@@ -104,7 +105,8 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       return Scaffold(
         backgroundColor: cs.surface,
         appBar: AppBar(title: const Text('On this device')),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(
+            child: EmberLoadingIndicator(size: 48, contained: true)),
       );
     }
 
@@ -228,7 +230,9 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                         if (i >= _tracks.length) {
                           return const Padding(
                             padding: EdgeInsets.all(16),
-                            child: Center(child: CircularProgressIndicator()),
+                            child: Center(
+                                child: EmberLoadingIndicator(
+                                    size: 36, contained: true)),
                           );
                         }
                         final t = _tracks[i];

@@ -9,8 +9,7 @@
 //
 // The way out is to use clients that never emit an `n` parameter at all:
 // VISIONOS (Apple Vision Pro) and ANDROID_VR (Quest) hand back direct,
-// ready-to-play URLs. Metrolist and Musify independently converged on the same
-// choice, which is a good sign it is the durable one.
+// ready-to-play URLs. This is a widely adopted, durable approach.
 //
 // PRIMARY path — call youtubei `/player` ourselves with those clients:
 //   • one small `sw.js_data` fetch for visitorData (cached by the caller, see
@@ -27,9 +26,9 @@
 // tracks, which volume_mixer already handles), so it is genuinely a fallback.
 //
 // If playback breaks again, suspect in this order: (1) the client version
-// strings below have gone stale — refresh them from Metrolist's
-// YouTubeClient.kt or Musify's youtube_explode_dart fork; (2) YouTube started
-// requiring a PO token for these clients too; (3) the `n` situation changed.
+// strings below have gone stale — refresh them from upstream client configs;
+// (2) YouTube started requiring a PO token for these clients too; (3) the `n`
+// situation changed.
 
 import 'dart:async';
 import 'dart:convert';
@@ -47,7 +46,7 @@ import 'stream_race.dart';
 
 /// A youtubei client context. Only clients needing neither signature
 /// deciphering nor a PO token belong here — anything else yields URLs we cannot
-/// play. The ordering below is Metrolist's, which is field-proven.
+/// play. The ordering below reflects field-tested reliability.
 class _YtClient {
   final String name;
   final String version;

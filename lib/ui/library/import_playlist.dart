@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/ember_loading_indicator.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/import_controller.dart';
@@ -176,11 +177,7 @@ class _LoadingButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return FilledButton.icon(
       onPressed: null,
-      icon: SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(
-              strokeWidth: 2, color: cs.onSurfaceVariant)),
+      icon: EmberLoadingIndicator(size: 18, color: cs.onSurfaceVariant),
       label: Text(label),
     );
   }
